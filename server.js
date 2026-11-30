@@ -31,6 +31,8 @@ const designDemo = await import('./lib/design/demo.js');
 const designModel = await import('./lib/design/model.js');
 const { productionApi } = await import('./lib/production/routes.js');
 const prodDemo = await import('./lib/production/demo.js');
+const { qualityApi } = await import('./lib/quality/routes.js');
+const qualDemo = await import('./lib/quality/demo.js');
 
 load(seedDb);
 const getDb = () => store.db;
@@ -226,6 +228,7 @@ async function api(req, res, url) {
 
   if (r0 === 'design') return designApi(req, res, url, user, { json, fail, body });
   if (r0 === 'production') return productionApi(req, res, url, user, { json, fail, body });
+  if (r0 === 'quality') return qualityApi(req, res, url, user, { json, fail, body });
 
   if (r0 === 'dashboard') return json(res, 200, dashboard(user));
 
@@ -602,7 +605,7 @@ async function api(req, res, url) {
       const b = await body(req);
       if (!b.email || !b.password || String(b.password).length < 8) return fail(res, 400, 'Email and a password of at least 8 characters are required');
       if (d.users.some((u) => u.email.toLowerCase() === b.email.toLowerCase())) return fail(res, 409, 'User exists');
-      const u = { id: uid('usr_'), name: b.name || b.email, email: b.email, role: ['admin', 'design_engineer', 'design_manager', 'production_manager', 'production_supervisor', 'production_operator', 'quality'].includes(b.role) ? b.role : 'salesperson', salespersonId: b.salespersonId || null, password: hashPassword(b.password) };
+      const u = { id: uid('usr_'), name: b.name || b.email, email: b.email, role: ['admin', 'design_engineer', 'design_manager', 'production_manager', 'production_supervisor', 'production_operator', 'quality', 'quality_manager', 'management'].includes(b.role) ? b.role : 'salesperson', salespersonId: b.salespersonId || null, password: hashPassword(b.password) };
       d.users.push(u); save();
       return json(res, 201, publicUser(u));
     }
@@ -614,8 +617,9 @@ async function api(req, res, url) {
     d.crm = { leads: [], accounts: [], contacts: [], activities: [] };
     delete d.design;
     delete d.production;
+    delete d.quality;
     save();
-    bootDemo().then(() => designDemo.seedDesignDemo()).then(() => prodDemo.seedProductionDemo()).catch((e) => console.error('demo seed failed', e));
+    bootDemo().then(() => designDemo.seedDesignDemo()).then(() => prodDemo.seedProductionDemo()).then(() => qualDemo.seedQualityDemo()).catch((e) => console.error('demo seed failed', e));
     return json(res, 200, { ok: true });
   }
 
@@ -704,7 +708,8 @@ server.listen(PORT, () => {
   scheduleSync();
   designDemo.ensureDesignUsers();
   prodDemo.ensureProductionUsers();
-  bootDemo().then(() => (getDb().settings.demoMode ? designDemo.seedDesignDemo().then(() => prodDemo.seedProductionDemo()) : null)).catch((e) => console.error('demo seed failed', e));
+  qualDemo.ensureQualityUsers();
+  bootDemo().then(() => (getDb().settings.demoMode ? designDemo.seedDesignDemo().then(() => prodDemo.seedProductionDemo()).then(() => qualDemo.seedQualityDemo()) : null)).catch((e) => console.error('demo seed failed', e));
 });
 process.on('SIGINT', () => { saveNow(); process.exit(0); });
 process.on('SIGTERM', () => { saveNow(); process.exit(0); });

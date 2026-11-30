@@ -682,3 +682,22 @@ tr.late td { background: #fff6f5; }
 .cal-i.late { border-left-color: var(--red); background: #fff3f2; }
 .cal-i .t1 { font-weight: 600; font-size: 12px; }
 .cal-i .t2 { font-size: 11px; color: #5a6070; }
+
+/* =====================================================================
+   Quality & Inspection
+   ===================================================================== */
+.mod-switch.four { grid-template-columns: repeat(4, 1fr); }
+.mod-switch.four a { font-size: 10px; padding: 6px 1px; }
+.kvrow .f { margin-bottom: 3px; }
+.serial-strip { display: flex; flex-wrap: wrap; gap: 6px; }
+.sn-chip { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; }
+.sn-chip span { font-weight: 400; color: #6b7280; font-size: 11px; }
+.sn-chip.on { border-color: var(--navy-800); box-shadow: inset 0 -3px 0 var(--red); }
+.sn-chip.done { background: #f2fbf5; } .sn-chip.bad { background: #fff3f2; } .sn-chip.prog { background: #f1f7ff; }
+table.dimt td { padding: 4px 6px; }
+.pass { color: var(--green-600); font-weight: 700; } .fail { color: var(--red); font-weight: 800; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+.two .card { margin-bottom: 0; }
+.kvrow { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 10px; }
+.kvrow .f { margin: 0; color: #5a6578; font-weight: 500; }
+@media (max-width: 1100px) { .two { grid-template-columns: 1fr; } }

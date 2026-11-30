@@ -80,3 +80,20 @@ Third module in the sidebar switch (**Production**). Logins (password `shivam123
   authorised override) → testing (each test explicitly Required / Not Required as per QAP) → finishing → production
   completed → handover to Quality (serial-number-wise unit list).
 - Not yet received: job card sections 4–6 and the Inspection Report format – flagged in the app, nothing invented.
+
+## Quality & Inspection module
+
+Fourth module in the sidebar switch (**Quality**). Logins (password `shivam123`): `vikas.rao@shivamcast.demo`
+(Quality Manager), `anita.desai@shivamcast.demo` (Inspector), `neelam.joshi@shivamcast.demo` (Management).
+
+- PMI, Dimension and Overlay layouts (`lib/quality/formats.js`) are PLACEHOLDERS modelled on sample reports from another
+  company – replace with Shivam Cast's own formats when received; In-Process and Final Testing are new configurable formats. Common fields are pre-filled from Sales / Design / Production records.
+- Dimensional measurements are stored per serial number and component; the print paginates automatically
+  (3 units per page per component) with page numbers, serial numbers in the header, and an optional serial selection.
+- No dimensions, tolerances or acceptance criteria are built in – they are entered from the drawing / QAP. Pass/Fail is
+  computed only when a tolerance such as ±0.5 or +1/−0.5 is entered.
+- Reports: Draft → Awaiting Review → Approved (four-eyes) → Submitted; approved reports are locked, changes create a
+  new revision and the previous one is preserved. Approving a report with failed items needs a recorded disposition.
+- MTC register keeps the supplier's original document, verification by someone other than the uploader, one MTC ↔ many jobs.
+- Customer document packages: missing / unapproved / unverified documents are listed; submission is recorded, never e-mailed.
+- Traceability: Customer → SO → Job Card → Component → Serial No. → Inspection record → Report (Quality Reports → Traceability).
