@@ -29,6 +29,8 @@ const crm = await import('./lib/crm.js');
 const { designApi } = await import('./lib/design/routes.js');
 const designDemo = await import('./lib/design/demo.js');
 const designModel = await import('./lib/design/model.js');
+const { productionApi } = await import('./lib/production/routes.js');
+const prodDemo = await import('./lib/production/demo.js');
 
 load(seedDb);
 const getDb = () => store.db;
@@ -223,6 +225,7 @@ async function api(req, res, url) {
   }
 
   if (r0 === 'design') return designApi(req, res, url, user, { json, fail, body });
+  if (r0 === 'production') return productionApi(req, res, url, user, { json, fail, body });
 
   if (r0 === 'dashboard') return json(res, 200, dashboard(user));
 
@@ -599,7 +602,7 @@ async function api(req, res, url) {
       const b = await body(req);
       if (!b.email || !b.password || String(b.password).length < 8) return fail(res, 400, 'Email and a password of at least 8 characters are required');
       if (d.users.some((u) => u.email.toLowerCase() === b.email.toLowerCase())) return fail(res, 409, 'User exists');
-      const u = { id: uid('usr_'), name: b.name || b.email, email: b.email, role: ['admin', 'design_engineer', 'design_manager'].includes(b.role) ? b.role : 'salesperson', salespersonId: b.salespersonId || null, password: hashPassword(b.password) };
+      const u = { id: uid('usr_'), name: b.name || b.email, email: b.email, role: ['admin', 'design_engineer', 'design_manager', 'production_manager', 'production_supervisor', 'production_operator', 'quality'].includes(b.role) ? b.role : 'salesperson', salespersonId: b.salespersonId || null, password: hashPassword(b.password) };
       d.users.push(u); save();
       return json(res, 201, publicUser(u));
     }
@@ -610,8 +613,9 @@ async function api(req, res, url) {
     for (const k of ['emails', 'enquiries', 'drafts', 'logs', 'notifications', 'counters']) d[k] = fresh[k];
     d.crm = { leads: [], accounts: [], contacts: [], activities: [] };
     delete d.design;
+    delete d.production;
     save();
-    bootDemo().then(() => designDemo.seedDesignDemo()).catch((e) => console.error('design demo seed failed', e));
+    bootDemo().then(() => designDemo.seedDesignDemo()).then(() => prodDemo.seedProductionDemo()).catch((e) => console.error('demo seed failed', e));
     return json(res, 200, { ok: true });
   }
 
@@ -699,7 +703,8 @@ server.listen(PORT, () => {
   console.log(`AI engine: ${ai.aiInfo().model} | Gmail: ${gmail.gmailConnected() ? 'connected' : gmail.gmailConfigured() ? 'configured, not connected' : 'not configured'} | Zoho: ${zoho.zohoConfigured() ? 'configured' : 'not configured'}`);
   scheduleSync();
   designDemo.ensureDesignUsers();
-  bootDemo().then(() => (getDb().settings.demoMode ? designDemo.seedDesignDemo() : null)).catch((e) => console.error('demo seed failed', e));
+  prodDemo.ensureProductionUsers();
+  bootDemo().then(() => (getDb().settings.demoMode ? designDemo.seedDesignDemo().then(() => prodDemo.seedProductionDemo()) : null)).catch((e) => console.error('demo seed failed', e));
 });
 process.on('SIGINT', () => { saveNow(); process.exit(0); });
 process.on('SIGTERM', () => { saveNow(); process.exit(0); });

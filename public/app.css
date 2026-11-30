@@ -611,3 +611,74 @@ table.bom tr.sub td { font-weight: 700; background: #f5f6f8; }
 
 .img-pages { height: 680px; overflow-y: auto; border-right: 1px solid var(--line); background: #f3f4f6; padding: 8px; display: grid; gap: 8px; align-content: start; }
 .img-pages img { width: 100%; display: block; border: 1px solid var(--line); background: #fff; cursor: zoom-in; }
+
+/* =====================================================================
+   Production & Job Cards
+   ===================================================================== */
+.mod-switch.three { grid-template-columns: 1.2fr 0.9fr 1fr; }
+.mod-switch.three a { font-size: 10.5px; padding: 6px 2px; }
+.pbar { display: inline-block; width: 90px; height: 6px; background: #eceef1; border-radius: 3px; overflow: hidden; vertical-align: middle; }
+.pbar i { display: block; height: 100%; background: var(--green-600); }
+.pbar.late i { background: var(--red); }
+tr.late td { background: #fff6f5; }
+.chipc { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 3px; background: #f1f2f4; margin: 1px 0; }
+.chipc.ok { background: var(--green-50); color: var(--green-600); }
+.chipc.bad { background: var(--red-50); color: var(--red-600); }
+
+/* Job card replica */
+.jc { background: #fff; border: 1px solid #111; font-family: Calibri, Carlito, "Segoe UI", var(--font); }
+.jc-hdr, .jc-main { width: 100%; border-collapse: collapse; }
+.jc-hdr td { border: 1px solid #111; padding: 7px 9px; font-size: 14px; }
+.jc-hdr .title { font-size: 26px; font-weight: 800; }
+.jc-hdr .l { font-weight: 700; }
+.jc-hdr .c { text-align: center; font-size: 13px; }
+.jc-hdr .big { font-size: 17px; }
+.jc-hdr .v { font-weight: 700; font-size: 16px; text-align: center; }
+.jc-hdr .pdv { font-weight: 700; font-size: 13px; }
+.jc-hdr .so { font-size: 22px; font-weight: 800; white-space: nowrap; }
+.jc-hdr .sono { font-size: 32px; font-weight: 800; text-align: center; }
+.jc-hdr .arrow { display: inline-block; width: 0; height: 0; border-top: 15px solid transparent; border-bottom: 15px solid transparent; border-left: 24px solid #b9bcc2; vertical-align: middle; margin-left: 8px; }
+.jc-hdr tr.si td { border-top: none; border-bottom: none; font-weight: 700; padding: 4px 26px; }
+.jc-main th { border: 1px solid #111; background: #d9d9d9; font-style: italic; font-weight: 700; font-size: 14px; padding: 7px 8px; text-align: left; }
+.jc-main td { border: 1px solid #111; padding: 6px 8px; vertical-align: middle; font-size: 13px; }
+.jc-main .sr { text-align: center; font-weight: 800; width: 34px; font-size: 15px; }
+.jc-main .pd { width: 170px; vertical-align: middle; }
+.jc-main .pd .pl { font-weight: 700; font-size: 12px; line-height: 1.25; }
+.jc-main .pd .input { margin-top: 6px; }
+.jc-main .sec-meta { margin-top: 6px; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.jc-main .ps { font-weight: 700; width: 32%; position: relative; }
+.jc-main .ps .desc { font-size: 12px; }
+.jc-main .ps .na-btn { position: absolute; top: 3px; right: 3px; opacity: 0; }
+.jc-main tr:hover .ps .na-btn { opacity: 1; }
+.jc-main .rq { font-weight: 400; font-size: 11px; color: #555; margin-top: 2px; line-height: 1.35; }
+.jc-main .d { width: 140px; }
+.jc-main .d .input { width: 128px; }
+.jc-main .d .input.done { border-color: #8cc9a5; background: #f2fbf5; }
+.jc-main .rm .input { width: 100%; }
+.jc-main .strike { text-decoration: line-through; color: #555; }
+.jc-main tr.na td { background: #fafafa; }
+.jc-main tr.concl td { font-weight: 700; background: #fff; }
+.jc-main tr.concl .c { text-align: center; }
+.qc { font-size: 9.5px; font-weight: 700; color: #1d3a63; border: 1px solid #b8c6da; border-radius: 3px; padding: 0 3px; vertical-align: 1px; }
+.cbx { width: 40px; height: 22px; border: 1.5px solid #b44; background: #fff; border-radius: 2px; margin-left: 6px; cursor: pointer; vertical-align: middle; font-weight: 800; color: var(--green-600); }
+.cbx.on { background: #eef9f2; border-color: var(--green-600); }
+.cbx.on.bad { background: var(--red-50); border-color: var(--red); color: var(--red); }
+.cbx:disabled { cursor: default; }
+.jc-foot { text-align: right; padding: 18px 120px 18px 0; font-weight: 700; border-top: 1px solid #111; }
+.comp .comp-h { cursor: pointer; }
+.comp.off { opacity: .6; }
+.cfg-sec.off { opacity: .55; }
+.cfg-sec .card-head { flex-wrap: wrap; }
+
+/* Calendar */
+.cal { display: grid; gap: 8px; }
+.cal-col { background: #fff; border: 1px solid var(--line); border-radius: 6px; min-height: 360px; }
+.cal-col.today { border-color: var(--navy-800); box-shadow: inset 0 3px 0 var(--red); }
+.cal-h { font-weight: 700; font-size: 12.5px; padding: 8px 10px; border-bottom: 1px solid var(--line); background: #f5f6f8; }
+.cal-i { display: block; margin: 6px; padding: 7px 8px; border-radius: 4px; border-left: 3px solid #9aa3b2; background: #f7f8fa; color: var(--ink); }
+.cal-i:hover { text-decoration: none; background: #eef1f5; }
+.cal-i.done { border-left-color: var(--green-600); background: #f2fbf5; }
+.cal-i.lateDone { border-left-color: #d4a017; background: #fffbea; }
+.cal-i.late { border-left-color: var(--red); background: #fff3f2; }
+.cal-i .t1 { font-weight: 600; font-size: 12px; }
+.cal-i .t2 { font-size: 11px; color: #5a6070; }

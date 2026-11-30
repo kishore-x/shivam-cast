@@ -3,6 +3,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 import { registerDesign, openNewDesignProject } from './design.js';
+import { registerProduction } from './production.js';
 const state = { user: null, meta: null, es: null, notifOpen: false, counts: {}, module: 'sales' };
 
 // ---------- icons ----------
@@ -119,6 +120,7 @@ function confirmBox(title, text, okLabel = 'Confirm', danger = false) {
 
 // ---------- shell ----------
 const DESIGN = registerDesign({ $, $$, esc, icon, api, toast, tryAct, modal, confirmBox, fmtDate, fmtShort, ago, pill, empty, initials, state, router });
+const PROD = registerProduction({ $, $$, esc, icon, api, toast, tryAct, modal, confirmBox, fmtDate, fmtShort, ago, pill, empty, initials, state, router });
 const NAV_SALES = [
   ['dashboard', 'Dashboard', 'dash'],
   ['inbox', 'Inbox', 'mail'],
@@ -138,11 +140,13 @@ const NAV_SALES = [
   ['architecture', 'System Architecture', 'arch'],
 ];
 const NAV_DESIGN = DESIGN.nav;
-const NAV = [...NAV_SALES, ...NAV_DESIGN];
+const NAV_PROD = PROD.nav;
+const NAV = [...NAV_SALES, ...NAV_DESIGN, ...NAV_PROD];
 const TITLES = Object.fromEntries(NAV.filter((n) => n[0] !== '-').map((n) => [n[0], n[1]]));
 // Breadcrumb section for each page (the sidebar group it lives in)
-const SECTION = (() => { let sec = 'Sales'; const m = {}; for (const [k, l] of NAV_SALES) { if (k === '-') sec = l; else m[k] = sec; } for (const [k] of NAV_DESIGN) m[k] = 'Design & Costing'; return m; })();
-const ROLE_NAME = { admin: 'Sales Manager · Admin', salesperson: 'Salesperson', design_engineer: 'Design Engineer', design_manager: 'Design Manager' };
+const SECTION = (() => { let sec = 'Sales'; const m = {}; for (const [k, l] of NAV_SALES) { if (k === '-') sec = l; else m[k] = sec; } for (const [k] of NAV_DESIGN) m[k] = 'Design & Costing'; for (const [k] of NAV_PROD) m[k] = 'Production'; return m; })();
+const ROLE_NAME = { admin: 'Sales Manager · Admin', salesperson: 'Salesperson', design_engineer: 'Design Engineer', design_manager: 'Design Manager', production_manager: 'Production Manager', production_supervisor: 'Production Supervisor', production_operator: 'Production Operator', quality: 'Quality' };
+const isProdRole = (u) => /^production|^quality/.test(u?.role || '');
 const isDesignRole = (u) => ['design_engineer', 'design_manager'].includes(u?.role);
 
 function renderShell() {
@@ -151,7 +155,7 @@ function renderShell() {
   const navOf = (list) => list.map((n) => (n[0] === '-'
     ? `<div class="nav-sep"></div><div class="nav-section">${n[1]}</div>`
     : `<a href="#/${n[0]}" data-nav="${n[0]}">${icon(n[2])}<span>${n[1]}</span><span class="badge hidden" data-badge="${n[0]}"></span></a>`)).join('');
-  const navHtml = `<div class="mod-switch"><a href="#/dashboard" data-mod="sales">Sales &amp; CRM</a><a href="#/d-dashboard" data-mod="design">Design &amp; Costing</a></div><div data-module="sales">${navOf(NAV_SALES)}</div><div data-module="design" class="hidden">${navOf(NAV_DESIGN)}</div>`;
+  const navHtml = `<div class="mod-switch three"><a href="#/dashboard" data-mod="sales">Sales &amp; CRM</a><a href="#/d-dashboard" data-mod="design">Design</a><a href="#/p-dashboard" data-mod="production">Production</a></div><div data-module="sales">${navOf(NAV_SALES)}</div><div data-module="design" class="hidden">${navOf(NAV_DESIGN)}</div><div data-module="production" class="hidden">${navOf(NAV_PROD)}</div>`;
   $('#app').innerHTML = `
   <div class="shell">
     <aside class="sidebar">
@@ -202,6 +206,7 @@ async function refreshBadges() {
     set('enquiries', d.kpis.pendingReview);
     set('approvals', d.kpis.pendingApprovals);
     api('design/dashboard').then((dd) => { set('d-approvals', dd.kpis.pendingApprovals); set('d-projects', dd.kpis.awaitingReview); }).catch(() => {});
+    api('production/dashboard').then((pd) => { set('p-jobs', pd.kpis.delayed); set('p-materials', pd.awaitingMaterial.length); }).catch(() => {});
     $('#pip').classList.toggle('hidden', !n.some((x) => !x.read));
   } catch {}
 }
@@ -233,13 +238,14 @@ const routes = {
   dashboard: viewDashboard, inbox: viewInbox, enquiries: viewEnquiries, assignments: viewAssignments, approvals: viewApprovals,
   salespersons: viewSalespersons, routing: viewRouting, templates: viewTemplates, logs: viewLogs, settings: viewSettings, architecture: viewArchitecture, crm: viewCrm, accounts: viewAccounts, tasks: viewTasks,
   ...DESIGN.routes,
+  ...PROD.routes,
 };
 async function router() {
   if (!state.user) return;
   const [path, query] = location.hash.replace(/^#\/?/, '').split('?');
   const [name, id] = path.split('/');
-  const key = routes[name] ? name : isDesignRole(state.user) ? 'd-dashboard' : 'dashboard';
-  state.module = key.startsWith('d-') ? 'design' : 'sales';
+  const key = routes[name] ? name : isProdRole(state.user) ? 'p-dashboard' : isDesignRole(state.user) ? 'd-dashboard' : 'dashboard';
+  state.module = key.startsWith('d-') ? 'design' : key.startsWith('p-') ? 'production' : 'sales';
   $$('[data-module]').forEach((m) => m.classList.toggle('hidden', m.dataset.module !== state.module));
   $$('[data-mod]').forEach((m) => m.classList.toggle('on', m.dataset.mod === state.module));
   state.onLog = null;
@@ -254,6 +260,7 @@ async function router() {
     if (key === 'enquiries' && id) await viewEnquiryDetail(view, decodeURIComponent(id));
     else if (key === 'crm' && id) await viewLeadDetail(view, decodeURIComponent(id));
     else if (DESIGN.detail[key] && id) await DESIGN.detail[key](view, decodeURIComponent(id), new URLSearchParams(query || ''));
+    else if (PROD.detail[key] && id) await PROD.detail[key](view, decodeURIComponent(id), new URLSearchParams(query || ''));
     else await routes[key](view, new URLSearchParams(query || ''), id);
   } catch (e) {
     if (e.message !== 'Signed out') view.innerHTML = `<div class="banner red">${icon('alert')}<div>${esc(e.message)}</div></div>`;
@@ -1202,6 +1209,8 @@ function renderLogin(err) {
         <button type="button" data-u="neha.shah@shivamcast.demo">neha.shah@shivamcast.demo – HVAC &amp; Building Services</button>
         <button type="button" data-u="ketan.joshi@shivamcast.demo">ketan.joshi@shivamcast.demo – Design Engineer</button>
         <button type="button" data-u="mehul.trivedi@shivamcast.demo">mehul.trivedi@shivamcast.demo – Design Manager</button>
+        <button type="button" data-u="ramesh.iyer@shivamcast.demo">ramesh.iyer@shivamcast.demo – Production Manager</button>
+        <button type="button" data-u="manoj.kumar@shivamcast.demo">manoj.kumar@shivamcast.demo – Production Operator</button>
         <span class="xs muted">…one login per vertical salesperson (see Salespersons)</span></div>
     </form></div></div>`;
   $$('[data-u]').forEach((b) => (b.onclick = () => { $('#le').value = b.dataset.u; $('#lp').value = 'shivam123'; }));

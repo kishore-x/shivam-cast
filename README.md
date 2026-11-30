@@ -64,3 +64,19 @@ BOM → approvals → **Ready for Sales Quotation** (workflow A1/A2) or, after a
 - Extraction check against that report: `node test/extraction-14093.mjs` (text layer 54/54 fields, scan 51/54 – the rest flagged for the engineer).
 - Exports: BOM to Excel and print/PDF, Price Sheet to print/PDF.
 - Data model and table mapping: `docs/DESIGN-SCHEMA.md`.
+
+## Production & Job Cards module
+
+Third module in the sidebar switch (**Production**). Logins (password `shivam123`): `ramesh.iyer@shivamcast.demo`
+(Production Manager), `sunil.verma@…` (Supervisor), `manoj.kumar@…` (Operator), `anita.desai@…` (Quality).
+
+- The job card is a digital copy of Shivam Cast's **JOB CARD - EXPANSION BELLOW** format (header, special
+  instructions, SR. / Part details / Process steps / Plan completion / Actual date / Remarks, section A raw materials,
+  numbered sections with Accepted / Rework / Rejected conclusions, strike-through for rows that don't apply).
+  Printing (`Print job card`, `Print blank`) reproduces that layout.
+- Job cards are issued from a Design & Costing project released for production (approved SO, final drawing, QAP and
+  BOM); materials and applicable components come from the BOM. Older orders can be imported with confirmed refs.
+- Workflow: raw materials → part-wise manufacturing → assembly (blocked until components are complete, or an
+  authorised override) → testing (each test explicitly Required / Not Required as per QAP) → finishing → production
+  completed → handover to Quality (serial-number-wise unit list).
+- Not yet received: job card sections 4–6 and the Inspection Report format – flagged in the app, nothing invented.
