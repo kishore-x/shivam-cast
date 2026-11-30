@@ -328,6 +328,7 @@ async function renderDocPkg(el, o) {
   ${pkg.docs.map((d) => `<tr><td><input type="checkbox" data-doc="${d.type}" ${pkg.selected.includes(d.type) ? 'checked' : ''} ${d.status === 'Pending' || d.status === 'Not Required' ? 'disabled' : ''}></td><td>${esc(d.type.replace(/_/g, ' '))}</td><td>${sp(d.status)}</td></tr>`).join('')}
   </tbody></table>
   ${can('docpackage.manage') && !['Approved', 'Submitted'].includes(pkg.status) ? `<button class="btn" id="dp-save">Save selection</button> ${pkg.selected.length ? `<button class="btn black" id="dp-approve">Approve package</button>` : ''}` : ''}
+  ${pkg.selected.length ? `<a class="btn" style="margin-left:6px" target="_blank" href="/api/dispatch/orders/${o.id}/docpackage/zip">${icon('ext')} Download ZIP</a>` : ''}
   ${can('docpackage.manage') && pkg.status === 'Approved' ? `<div class="form-grid" style="margin-top:12px"><div><label class="f">Submission date</label><input class="input" type="date" id="dp-date" value="${new Date().toISOString().slice(0, 10)}"></div><div><label class="f">Recipient</label><input class="input" id="dp-recip" placeholder="customer email / contact"></div></div><button class="btn black" id="dp-submit" style="margin-top:8px">Record submission</button>` : ''}
   ${pkg.submission ? `<div class="muted" style="margin-top:10px">Submitted to ${esc(pkg.submission.recipient)} on ${dmy(pkg.submission.date)}</div>` : ''}
   </div></div>`;
