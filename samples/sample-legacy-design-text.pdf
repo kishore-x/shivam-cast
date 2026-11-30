@@ -1,0 +1,212 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+6 0 obj
+<< /Length 3364 >>
+stream
+BT
+/F1 9 Tf
+/F2 10 Tf
+1 0 0 1 40 792 Tm
+(EJ ANALYSIS REPORT  -  EJAnalysis v8.0 EJMA) Tj
+/F1 9 Tf
+T*
+1 0 0 1 40 777 Tm
+(Customer   Vindhya Thermal Power Ltd) Tj
+T*
+1 0 0 1 320 777 Tm
+(Date   26-11-2026) Tj
+T*
+1 0 0 1 40 762 Tm
+(Refer   -) Tj
+T*
+1 0 0 1 320 762 Tm
+(Job/Quote   Q-26-1187) Tj
+T*
+1 0 0 1 40 747 Tm
+(Tag   -) Tj
+T*
+1 0 0 1 320 747 Tm
+(Item No   0) Tj
+T*
+1 0 0 1 40 732 Tm
+(Version   EJAnalysis v8.0 EJMA) Tj
+T*
+1 0 0 1 320 732 Tm
+(Designed by   Design Engineer \(demo\)) Tj
+T*
+1 0 0 1 40 717 Tm
+(Rev   0) Tj
+T*
+1 0 0 1 320 717 Tm
+(Design No   A1204) Tj
+T*
+1 0 0 1 180 702 Tm
+(Expansion Joint Type   \(s\) Single) Tj
+T*
+1 0 0 1 180 687 Tm
+(Analysis Condition   EJMA 10th EDITION) Tj
+T*
+/F2 10 Tf
+1 0 0 1 40 664 Tm
+(BELLOWS PROPERTIES) Tj
+/F1 9 Tf
+T*
+1 0 0 1 40 649 Tm
+(Bellows Material   SA240 TP316) Tj
+T*
+1 0 0 1 320 649 Tm
+(Height of convolution   18.00 mm) Tj
+T*
+1 0 0 1 40 634 Tm
+(Inside Diameter   279.000 mm) Tj
+T*
+1 0 0 1 320 634 Tm
+(Pitch of convolution   18.00 mm) Tj
+T*
+1 0 0 1 40 619 Tm
+(Outside Diameter   315.000 mm) Tj
+T*
+1 0 0 1 320 619 Tm
+(Bellows Convoluted Length   54.000 mm) Tj
+T*
+1 0 0 1 40 604 Tm
+(Nominal Thickness   0.800 mm) Tj
+T*
+1 0 0 1 320 604 Tm
+(Design Stress   1,407.19 kg/sq.cm) Tj
+T*
+1 0 0 1 40 589 Tm
+(Number of Convolutions   3) Tj
+T*
+1 0 0 1 320 589 Tm
+(Mod. of Elasticity   19,76,762 kg/sq.cm) Tj
+T*
+1 0 0 1 40 574 Tm
+(Number of Plies   2) Tj
+T*
+1 0 0 1 320 574 Tm
+(Weld Joint Efficiency   100%) Tj
+T*
+/F2 10 Tf
+1 0 0 1 40 551 Tm
+(COLLAR PROPERTIES) Tj
+/F1 9 Tf
+T*
+1 0 0 1 40 536 Tm
+(Collar Material   SA240 TP304/316) Tj
+T*
+1 0 0 1 320 536 Tm
+(ROOT RING PROPERTIES  Material  N/A) Tj
+T*
+1 0 0 1 40 521 Tm
+(Thickness   3.000 mm) Tj
+T*
+1 0 0 1 320 521 Tm
+(Cross-Sectional Area   0.00 sq.mm) Tj
+T*
+1 0 0 1 40 506 Tm
+(Width   15.000 mm) Tj
+T*
+1 0 0 1 320 506 Tm
+(Weld Joint Efficiency   100%) Tj
+T*
+/F2 10 Tf
+1 0 0 1 40 483 Tm
+(ANALYSIS CONDITION) Tj
+/F1 9 Tf
+T*
+1 0 0 1 40 468 Tm
+(Design Pressure   3.500 kg/sq.cm) Tj
+T*
+1 0 0 1 320 468 Tm
+(Design Temperature   400 degree C) Tj
+T*
+1 0 0 1 40 453 Tm
+(Compression Design   6.00 mm) Tj
+T*
+1 0 0 1 320 453 Tm
+(Pre-Extension   0.00 mm) Tj
+T*
+1 0 0 1 40 438 Tm
+(Extension Design   0.00 mm) Tj
+T*
+1 0 0 1 320 438 Tm
+(Pre-Compression   0.00 mm) Tj
+T*
+1 0 0 1 40 423 Tm
+(Lateral Resultant   0.00 mm) Tj
+T*
+1 0 0 1 320 423 Tm
+(Lateral Preset   0.00 mm) Tj
+T*
+1 0 0 1 40 408 Tm
+(Angular Design   0.00 degree) Tj
+T*
+1 0 0 1 320 408 Tm
+(Angular Preset   0.000) Tj
+T*
+/F2 10 Tf
+1 0 0 1 40 385 Tm
+(STRESS LEVELS                                           STRESSES      ALLOWABLE) Tj
+/F1 9 Tf
+T*
+1 0 0 1 40 370 Tm
+(Tangent Circumferential Membrane Stress due to Pressure \(S1\)   157 kg/sq.cm   1,407 kg/sq.cm) Tj
+T*
+1 0 0 1 40 355 Tm
+(Bellows Circumferential Membrane Stress due to Pressure \(S2\)   158 kg/sq.cm   1,407 kg/sq.cm) Tj
+T*
+1 0 0 1 40 340 Tm
+(Bellows Meridional Bending Stress due to Pressure \(S4\)   1,679 kg/sq.cm   N/A) Tj
+T*
+1 0 0 1 40 325 Tm
+(Total Stress Range \(St\)   6,246 kg/sq.cm   N/A) Tj
+T*
+1 0 0 1 40 310 Tm
+(EJMA Cycle Life   7,420 cycles   7,000 cycles) Tj
+T*
+/F2 10 Tf
+1 0 0 1 40 287 Tm
+(BELLOWS CONSTANTS) Tj
+/F1 9 Tf
+T*
+1 0 0 1 40 272 Tm
+(Axial Spring Rate   41.20 kg/mm) Tj
+T*
+1 0 0 1 40 257 Tm
+(Bellows Effective Area   69,120 sq.mm) Tj
+T*
+1 0 0 1 40 242 Tm
+(Limiting Design Pressure based on column instability \(Psc\)   10.86 kg/sq.cm) Tj
+T*
+ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000321 00000 n 
+0000000396 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+3812
+%%EOF

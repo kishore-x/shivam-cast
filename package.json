@@ -1,0 +1,22 @@
+{
+  "name": "shivam-cast-enquiry-automation",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shivam Cast – AI Sales Enquiry Automation System",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "reset": "rm -f data/db.json && node server.js --seed-only",
+    "check": "node scripts/check-integrations.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "mammoth": "^1.13.0",
+    "xlsx": "^0.18.5"
+  }
+}
