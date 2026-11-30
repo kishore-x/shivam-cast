@@ -5,6 +5,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 import { registerDesign, openNewDesignProject } from './design.js';
 import { registerProduction } from './production.js';
 import { registerQuality } from './quality.js';
+import { registerInventory } from './inventory.js';
+import { registerDispatch } from './dispatch.js';
 const state = { user: null, meta: null, es: null, notifOpen: false, counts: {}, module: 'sales' };
 
 // ---------- icons ----------
@@ -123,6 +125,8 @@ function confirmBox(title, text, okLabel = 'Confirm', danger = false) {
 const DESIGN = registerDesign({ $, $$, esc, icon, api, toast, tryAct, modal, confirmBox, fmtDate, fmtShort, ago, pill, empty, initials, state, router });
 const PROD = registerProduction({ $, $$, esc, icon, api, toast, tryAct, modal, confirmBox, fmtDate, fmtShort, ago, pill, empty, initials, state, router });
 const QUAL = registerQuality({ $, $$, esc, icon, api, toast, tryAct, modal, confirmBox, fmtDate, fmtShort, ago, pill, empty, initials, state, router });
+const INV = registerInventory({ $, $$, esc, icon, api, toast, tryAct, modal, confirmBox, fmtDate, fmtShort, ago, pill, empty, initials, state, router });
+const DISP = registerDispatch({ $, $$, esc, icon, api, toast, tryAct, modal, confirmBox, fmtDate, fmtShort, ago, pill, empty, initials, state, router });
 const NAV_SALES = [
   ['dashboard', 'Dashboard', 'dash'],
   ['inbox', 'Inbox', 'mail'],
@@ -144,14 +148,18 @@ const NAV_SALES = [
 const NAV_DESIGN = DESIGN.nav;
 const NAV_PROD = PROD.nav;
 const NAV_QUAL = QUAL.nav;
-const NAV = [...NAV_SALES, ...NAV_DESIGN, ...NAV_PROD, ...NAV_QUAL];
+const NAV_INV = INV.nav;
+const NAV_DISP = DISP.nav;
+const NAV = [...NAV_SALES, ...NAV_DESIGN, ...NAV_PROD, ...NAV_QUAL, ...NAV_INV, ...NAV_DISP];
 const TITLES = Object.fromEntries(NAV.filter((n) => n[0] !== '-').map((n) => [n[0], n[1]]));
 // Breadcrumb section for each page (the sidebar group it lives in)
-const SECTION = (() => { let sec = 'Sales'; const m = {}; for (const [k, l] of NAV_SALES) { if (k === '-') sec = l; else m[k] = sec; } for (const [k] of NAV_DESIGN) m[k] = 'Design & Costing'; for (const [k] of NAV_PROD) m[k] = 'Production'; for (const [k] of NAV_QUAL) m[k] = 'Quality'; return m; })();
-const ROLE_NAME = { admin: 'Sales Manager · Admin', salesperson: 'Salesperson', design_engineer: 'Design Engineer', design_manager: 'Design Manager', production_manager: 'Production Manager', production_supervisor: 'Production Supervisor', production_operator: 'Production Operator', quality: 'Quality Inspector', quality_manager: 'Quality Manager', management: 'Management' };
+const SECTION = (() => { let sec = 'Sales'; const m = {}; for (const [k, l] of NAV_SALES) { if (k === '-') sec = l; else m[k] = sec; } for (const [k] of NAV_DESIGN) m[k] = 'Design & Costing'; for (const [k] of NAV_PROD) m[k] = 'Production'; for (const [k] of NAV_QUAL) m[k] = 'Quality'; for (const [k] of NAV_INV) m[k] = 'Inventory'; for (const [k] of NAV_DISP) m[k] = 'Dispatch'; return m; })();
+const ROLE_NAME = { admin: 'Sales Manager · Admin', salesperson: 'Salesperson', design_engineer: 'Design Engineer', design_manager: 'Design Manager', production_manager: 'Production Manager', production_supervisor: 'Production Supervisor', production_operator: 'Production Operator', quality: 'Quality Inspector', quality_manager: 'Quality Manager', management: 'Management', inventory_manager: 'Inventory Manager', purchase_executive: 'Purchase Executive', purchase_manager: 'Purchase Manager', dispatch_manager: 'Dispatch Manager', dispatch_executive: 'Dispatch Executive', packing_supervisor: 'Packing Supervisor' };
 const isProdRole = (u) => /^production/.test(u?.role || '');
 const isQualRole = (u) => /^quality|^management/.test(u?.role || '');
 const isDesignRole = (u) => ['design_engineer', 'design_manager'].includes(u?.role);
+const isInvRole = (u) => ['inventory_manager', 'purchase_executive', 'purchase_manager'].includes(u?.role);
+const isDispRole = (u) => ['dispatch_manager', 'dispatch_executive', 'packing_supervisor'].includes(u?.role);
 
 function renderShell() {
   const u = state.user;
@@ -159,7 +167,7 @@ function renderShell() {
   const navOf = (list) => list.map((n) => (n[0] === '-'
     ? `<div class="nav-sep"></div><div class="nav-section">${n[1]}</div>`
     : `<a href="#/${n[0]}" data-nav="${n[0]}">${icon(n[2])}<span>${n[1]}</span><span class="badge hidden" data-badge="${n[0]}"></span></a>`)).join('');
-  const navHtml = `<div class="mod-switch four"><a href="#/dashboard" data-mod="sales">Sales</a><a href="#/d-dashboard" data-mod="design">Design</a><a href="#/p-dashboard" data-mod="production">Production</a><a href="#/q-dashboard" data-mod="quality">Quality</a></div><div data-module="sales">${navOf(NAV_SALES)}</div><div data-module="design" class="hidden">${navOf(NAV_DESIGN)}</div><div data-module="production" class="hidden">${navOf(NAV_PROD)}</div><div data-module="quality" class="hidden">${navOf(NAV_QUAL)}</div>`;
+  const navHtml = `<div class="mod-switch six"><a href="#/dashboard" data-mod="sales">Sales</a><a href="#/d-dashboard" data-mod="design">Design</a><a href="#/p-dashboard" data-mod="production">Production</a><a href="#/q-dashboard" data-mod="quality">Quality</a><a href="#/i-dashboard" data-mod="inventory">Inventory</a><a href="#/x-dashboard" data-mod="dispatch">Dispatch</a></div><div data-module="sales">${navOf(NAV_SALES)}</div><div data-module="design" class="hidden">${navOf(NAV_DESIGN)}</div><div data-module="production" class="hidden">${navOf(NAV_PROD)}</div><div data-module="quality" class="hidden">${navOf(NAV_QUAL)}</div><div data-module="inventory" class="hidden">${navOf(NAV_INV)}</div><div data-module="dispatch" class="hidden">${navOf(NAV_DISP)}</div>`;
   $('#app').innerHTML = `
   <div class="shell">
     <aside class="sidebar">
@@ -245,13 +253,15 @@ const routes = {
   ...DESIGN.routes,
   ...PROD.routes,
   ...QUAL.routes,
+  ...INV.routes,
+  ...DISP.routes,
 };
 async function router() {
   if (!state.user) return;
   const [path, query] = location.hash.replace(/^#\/?/, '').split('?');
   const [name, id] = path.split('/');
-  const key = routes[name] ? name : isQualRole(state.user) ? 'q-dashboard' : isProdRole(state.user) ? 'p-dashboard' : isDesignRole(state.user) ? 'd-dashboard' : 'dashboard';
-  state.module = key.startsWith('d-') ? 'design' : key.startsWith('p-') ? 'production' : key.startsWith('q-') ? 'quality' : 'sales';
+  const key = routes[name] ? name : isQualRole(state.user) ? 'q-dashboard' : isProdRole(state.user) ? 'p-dashboard' : isDesignRole(state.user) ? 'd-dashboard' : isInvRole(state.user) ? 'i-dashboard' : isDispRole(state.user) ? 'x-dashboard' : 'dashboard';
+  state.module = key.startsWith('d-') ? 'design' : key.startsWith('p-') ? 'production' : key.startsWith('q-') ? 'quality' : key.startsWith('i-') ? 'inventory' : key.startsWith('x-') ? 'dispatch' : 'sales';
   $$('[data-module]').forEach((m) => m.classList.toggle('hidden', m.dataset.module !== state.module));
   $$('[data-mod]').forEach((m) => m.classList.toggle('on', m.dataset.mod === state.module));
   state.onLog = null;
@@ -268,6 +278,8 @@ async function router() {
     else if (DESIGN.detail[key] && id) await DESIGN.detail[key](view, decodeURIComponent(id), new URLSearchParams(query || ''));
     else if (PROD.detail[key] && id) await PROD.detail[key](view, decodeURIComponent(id), new URLSearchParams(query || ''));
     else if (QUAL.detail[key] && id) await QUAL.detail[key](view, decodeURIComponent(id), new URLSearchParams(query || ''));
+    else if (INV.detail[key] && id) await INV.detail[key](view, decodeURIComponent(id), new URLSearchParams(query || ''));
+    else if (DISP.detail[key] && id) await DISP.detail[key](view, decodeURIComponent(id), new URLSearchParams(query || ''));
     else await routes[key](view, new URLSearchParams(query || ''), id);
   } catch (e) {
     if (e.message !== 'Signed out') view.innerHTML = `<div class="banner red">${icon('alert')}<div>${esc(e.message)}</div></div>`;

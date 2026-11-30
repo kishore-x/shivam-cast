@@ -688,6 +688,10 @@ tr.late td { background: #fff6f5; }
    ===================================================================== */
 .mod-switch.four { grid-template-columns: repeat(4, 1fr); }
 .mod-switch.four a { font-size: 10px; padding: 6px 1px; }
+.mod-switch.five { grid-template-columns: repeat(5, 1fr); }
+.mod-switch.five a { font-size: 9px; padding: 6px 1px; }
+.mod-switch.six { grid-template-columns: repeat(6, 1fr); }
+.mod-switch.six a { font-size: 8.5px; padding: 6px 1px; }
 .kvrow .f { margin-bottom: 3px; }
 .serial-strip { display: flex; flex-wrap: wrap; gap: 6px; }
 .sn-chip { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; }
