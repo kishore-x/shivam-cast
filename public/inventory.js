@@ -217,7 +217,7 @@ async function viewMRDetail(view, id) {
   ${l.shortage > 0 && can('pr.create') ? `<a class="btn sm" href="#/i-prs">Raise PR</a>` : ''}
   </td></tr>`).join('')}
   </tbody></table></div></div>`;
-  if ($('#cancel')) $('#cancel').onclick = () => confirmBox('Cancel this material request?', async () => { await tryAct(() => api(`inventory/mrs/${mr.id}/cancel`, { method: 'POST' }), 'Cancelled'); router(); });
+  if ($('#cancel')) $('#cancel').onclick = async () => { if (!(await confirmBox('Cancel material request?', 'Only possible while nothing has been issued against it.', 'Cancel request', true))) return; await tryAct(() => api(`inventory/mrs/${mr.id}/cancel`, { method: 'POST' }), 'Cancelled'); router(); };
   $$('[data-reserve]', view).forEach((b) => (b.onclick = () => {
     const line = mr.lines.find((l) => l.id === b.dataset.reserve);
     const remaining = line.qtyRequested - line.qtyReserved - line.qtyIssued;
@@ -342,7 +342,7 @@ async function viewPODetail(view, id) {
   if ($('#approve')) $('#approve').onclick = () => decideModal('PO', po.id, 'Approved');
   if ($('#reject')) $('#reject').onclick = () => decideModal('PO', po.id, 'Rejected');
   if ($('#send')) $('#send').onclick = () => tryAct(() => api(`inventory/pos/${po.id}/send`, { method: 'POST' }), 'Marked sent').then(router);
-  if ($('#cancel')) $('#cancel').onclick = () => confirmBox('Cancel this PO?', async () => { await tryAct(() => api(`inventory/pos/${po.id}/cancel`, { method: 'POST' }), 'Cancelled'); router(); });
+  if ($('#cancel')) $('#cancel').onclick = async () => { if (!(await confirmBox('Cancel purchase order?', 'Only possible while nothing has been received against it.', 'Cancel PO', true))) return; await tryAct(() => api(`inventory/pos/${po.id}/cancel`, { method: 'POST' }), 'Cancelled'); router(); };
 }
 
 // ======================================================================

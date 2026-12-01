@@ -139,7 +139,7 @@ async function viewRequestDetail(view, id) {
   if ($('#submit')) $('#submit').onclick = () => tryAct(() => api(`dispatch/requests/${r.id}/submit`, { method: 'POST' }), 'Submitted').then(router);
   if ($('#approve')) $('#approve').onclick = () => decideModal('request', r.id, 'Approved');
   if ($('#reject')) $('#reject').onclick = () => decideModal('request', r.id, 'Rejected');
-  if ($('#cancel')) $('#cancel').onclick = () => confirmBox('Cancel this dispatch request?', async () => { await tryAct(() => api(`dispatch/requests/${r.id}/cancel`, { method: 'POST' }), 'Cancelled'); router(); });
+  if ($('#cancel')) $('#cancel').onclick = async () => { if (!(await confirmBox('Cancel dispatch request?', 'Its reserved finished-goods quantity is released back to stock.', 'Cancel request', true))) return; await tryAct(() => api(`dispatch/requests/${r.id}/cancel`, { method: 'POST' }), 'Cancelled'); router(); };
 }
 
 function decideModal(kind, id, decision) {
@@ -222,7 +222,7 @@ async function viewOrderDetail(view, id, q) {
   $$('[data-tab]', view).forEach((b) => (b.onclick = () => (location.hash = `#/x-orders/${o.id}?tab=${b.dataset.tab}`)));
   if ($('#approve')) $('#approve').onclick = () => decideModal('order', o.id, 'Approved');
   if ($('#reject')) $('#reject').onclick = () => decideModal('order', o.id, 'Rejected');
-  if ($('#cancel')) $('#cancel').onclick = () => confirmBox('Cancel this dispatch order?', async () => { await tryAct(() => api(`dispatch/orders/${o.id}/cancel`, { method: 'POST' }), 'Cancelled'); router(); });
+  if ($('#cancel')) $('#cancel').onclick = async () => { if (!(await confirmBox('Cancel dispatch order?', 'The order is cancelled and its finished-goods reservation is released.', 'Cancel order', true))) return; await tryAct(() => api(`dispatch/orders/${o.id}/cancel`, { method: 'POST' }), 'Cancelled'); router(); };
   const body = $('#tab-body');
   if (tab === 'plan') renderPlan(body, o, transporters);
   else if (tab === 'challan') renderChallan(body, o);
@@ -257,7 +257,7 @@ function renderChallan(el, o) {
     ${can('challan.generate') && ['Approved', 'Packing', 'Ready for Dispatch'].includes(o.status) ? `<div class="form-grid"><div><label class="f">Date</label><input class="input" type="date" id="c-date" value="${new Date().toISOString().slice(0, 10)}"></div><div class="full"><label class="f">Reason for transportation</label><input class="input" id="c-reason" value="Supply of goods against sales order ${esc(o.soNo)}"></div></div><button class="btn black" id="c-gen" style="margin-top:10px">Generate challan</button>` : `<div class="muted">The order must be approved before a challan can be generated.</div>`}`}
   </div></div>`;
   if ($('#c-gen', el)) $('#c-gen', el).onclick = () => tryAct(() => api(`dispatch/orders/${o.id}/challan`, { body: { date: $('#c-date', el).value, reasonForTransportation: $('#c-reason', el).value } }), 'Challan generated').then(router);
-  if ($('#cx-cancel', el)) $('#cx-cancel', el).onclick = () => confirmBox('Cancel this delivery challan?', async () => { await tryAct(() => api(`dispatch/orders/${o.id}/challan/cancel`, { method: 'POST' }), 'Challan cancelled'); router(); });
+  if ($('#cx-cancel', el)) $('#cx-cancel', el).onclick = async () => { if (!(await confirmBox('Cancel delivery challan?', 'The challan stays on record as cancelled; a new one can then be generated.', 'Cancel challan', true))) return; await tryAct(() => api(`dispatch/orders/${o.id}/challan/cancel`, { method: 'POST' }), 'Challan cancelled'); router(); };
 }
 
 function renderEway(el, o, transporters) {
