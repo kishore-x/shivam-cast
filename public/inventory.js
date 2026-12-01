@@ -85,10 +85,39 @@ function ledgerTable(rows) {
 async function viewMaterials(view) {
   await meta();
   const rows = await api('inventory/materials');
-  view.innerHTML = `<div class="page-head"><div><h2>Material Master</h2><p>Unique material codes with batch/heat tracking policy and reorder points.</p></div><span class="spacer"></span>${can('material.manage') ? `<button class="btn black lg" id="new-mat">${icon('plus')} New Material</button>` : ''}</div>
+  view.innerHTML = `<div class="page-head"><div><h2>Material Master</h2><p>Unique material codes with batch/heat tracking policy and reorder points.</p></div><span class="spacer"></span>${can('material.manage') ? `<button class="btn lg" id="imp-mat">${icon('ext')} Import from Excel</button> <button class="btn black lg" id="new-mat">${icon('plus')} New Material</button>` : ''}</div>
   <div class="card"><div class="card-body flush">${rows.length ? `<table class="t"><thead><tr><th>Code</th><th>Name</th><th>Category</th><th>UoM</th><th>Batch/Heat</th><th class="right">Reorder min</th></tr></thead><tbody>${rows.map((m) => `<tr class="click" data-mat="${m.id}"><td class="mono">${esc(m.code)}</td><td>${esc(m.name)}</td><td class="small">${esc(m.category)}</td><td class="small">${esc(m.uom)}</td><td class="xs">${m.trackBatch ? 'Batch' : ''}${m.trackHeat ? ' + Heat' : ''}</td><td class="right num">${num(m.reorderMin)}</td></tr>`).join('')}</tbody></table>` : empty('No materials yet.', 'building')}</div></div>`;
   $$('[data-mat]', view).forEach((tr) => (tr.onclick = () => (location.hash = `#/i-materials/${tr.dataset.mat}`)));
   if ($('#new-mat')) $('#new-mat').onclick = () => materialModal();
+  if ($('#imp-mat')) $('#imp-mat').onclick = importModal;
+}
+
+function importModal() {
+  let data = null;
+  const m = modal({
+    title: 'Import materials from Excel', wide: true,
+    body: `<div class="banner blue">${icon('info')}<div>Columns: Code, Name, Category, UoM, HSN, Track Batch, Track Heat, Reorder Min, Reorder Qty. Only Name is required; a blank Code gets the next free MAT- number. Nothing is saved until every row is valid. <a href="/api/inventory/materials/template">Download template</a></div></div>
+    <input class="input" type="file" id="imp-file" accept=".xlsx,.xls" style="margin-top:10px">
+    <div id="imp-result" style="margin-top:12px"></div>`,
+    foot: '<button class="btn" data-dismiss>Cancel</button><button class="btn black" id="imp-ok" disabled>Import</button>',
+  });
+  const render = (r) => {
+    $('#imp-result', m.el).innerHTML = `<div class="small" style="margin-bottom:6px">${r.total} row(s) · ${r.errorCount ? `<span style="color:var(--red)">${r.errorCount} with errors – fix the file and choose it again</span>` : 'all valid'}</div>
+    <div class="table-wrap" style="max-height:320px;overflow:auto"><table class="t"><thead><tr><th>Row</th><th>Code</th><th>Name</th><th>UoM</th><th>Batch/Heat</th><th>Problems</th></tr></thead><tbody>
+    ${r.rows.map((x) => `<tr><td class="num">${x.row}</td><td class="mono xs">${esc(x.code || '(auto)')}</td><td>${esc(x.name)}</td><td class="small">${esc(x.uom)}</td><td class="xs">${x.trackBatch ? 'Batch' : ''}${x.trackHeat ? ' + Heat' : ''}</td><td class="small" style="color:var(--red)">${esc(x.errors.join('; '))}</td></tr>`).join('')}</tbody></table></div>`;
+    $('#imp-ok', m.el).disabled = !!r.errorCount;
+  };
+  $('#imp-file', m.el).onchange = (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = async () => { data = String(rd.result).split(',')[1]; const r = await tryAct(() => api('inventory/materials/import', { body: { data, commit: false } })); if (r) render(r); };
+    rd.readAsDataURL(f);
+  };
+  $('#imp-ok', m.el).onclick = async () => {
+    const r = await tryAct(() => api('inventory/materials/import', { body: { data, commit: true } }));
+    if (!r) return;
+    if (r.committed) { toast(`${r.total} material(s) imported`); m.close(); router(); } else render(r);
+  };
 }
 
 function materialModal(existing) {
