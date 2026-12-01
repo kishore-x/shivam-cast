@@ -37,6 +37,8 @@ const { inventoryApi } = await import('./lib/inventory/routes.js');
 const invDemo = await import('./lib/inventory/demo.js');
 const { dispatchApi } = await import('./lib/dispatch/routes.js');
 const dispDemo = await import('./lib/dispatch/demo.js');
+const { paymentsApi } = await import('./lib/payments/routes.js');
+const payDemo = await import('./lib/payments/demo.js');
 
 load(seedDb);
 const getDb = () => store.db;
@@ -235,6 +237,7 @@ async function api(req, res, url) {
   if (r0 === 'quality') return qualityApi(req, res, url, user, { json, fail, body });
   if (r0 === 'inventory') return inventoryApi(req, res, url, user, { json, fail, body });
   if (r0 === 'dispatch') return dispatchApi(req, res, url, user, { json, fail, body });
+  if (r0 === 'payments') return paymentsApi(req, res, url, user, { json, fail, body });
 
   if (r0 === 'dashboard') return json(res, 200, dashboard(user));
 
@@ -626,8 +629,9 @@ async function api(req, res, url) {
     delete d.quality;
     delete d.inventory;
     delete d.dispatch;
+    delete d.payments;
     save();
-    bootDemo().then(() => designDemo.seedDesignDemo()).then(() => prodDemo.seedProductionDemo()).then(() => qualDemo.seedQualityDemo()).then(() => invDemo.seedInventoryDemo()).then(() => dispDemo.seedDispatchDemo()).catch((e) => console.error('demo seed failed', e));
+    bootDemo().then(() => designDemo.seedDesignDemo()).then(() => prodDemo.seedProductionDemo()).then(() => qualDemo.seedQualityDemo()).then(() => invDemo.seedInventoryDemo()).then(() => dispDemo.seedDispatchDemo()).then(() => payDemo.seedPaymentsDemo()).catch((e) => console.error('demo seed failed', e));
     return json(res, 200, { ok: true });
   }
 
@@ -719,7 +723,8 @@ server.listen(PORT, () => {
   qualDemo.ensureQualityUsers();
   invDemo.ensureInventoryUsers();
   dispDemo.ensureDispatchUsers();
-  bootDemo().then(() => (getDb().settings.demoMode ? designDemo.seedDesignDemo().then(() => prodDemo.seedProductionDemo()).then(() => qualDemo.seedQualityDemo()).then(() => invDemo.seedInventoryDemo()).then(() => dispDemo.seedDispatchDemo()) : null)).catch((e) => console.error('demo seed failed', e));
+  payDemo.ensurePaymentUsers();
+  bootDemo().then(() => (getDb().settings.demoMode ? designDemo.seedDesignDemo().then(() => prodDemo.seedProductionDemo()).then(() => qualDemo.seedQualityDemo()).then(() => invDemo.seedInventoryDemo()).then(() => dispDemo.seedDispatchDemo()).then(() => payDemo.seedPaymentsDemo()) : null)).catch((e) => console.error('demo seed failed', e));
 });
 process.on('SIGINT', () => { saveNow(); process.exit(0); });
 process.on('SIGTERM', () => { saveNow(); process.exit(0); });
