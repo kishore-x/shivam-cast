@@ -2,14 +2,16 @@
   "name": "shivam-cast-enquiry-automation",
   "version": "0.1.0",
   "private": true,
-  "description": "Shivam Cast – AI Sales Enquiry Automation System",
+  "description": "Shivam Cast \u2013 AI Sales Enquiry Automation System",
   "type": "module",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
     "reset": "rm -f data/db.json && node server.js --seed-only",
-    "check": "node scripts/check-integrations.js"
+    "check": "node scripts/check-integrations.js",
+    "test": "node --test test/*.test.mjs",
+    "test:extraction": "node test/extraction-14093.mjs"
   },
   "engines": {
     "node": ">=20"
