@@ -40,12 +40,34 @@ const dispDemo = await import('./lib/dispatch/demo.js');
 const { paymentsApi } = await import('./lib/payments/routes.js');
 const payDemo = await import('./lib/payments/demo.js');
 
-load(seedDb);
+const SEC = await import('./lib/security.js');
+const { seedProductionDb } = await import('./lib/seed.js');
+const roleLabels = { ...(await import('./lib/production/service.js')).ROLE_LABEL, ...(await import('./lib/inventory/model.js')).INV_ROLES, ...(await import('./lib/dispatch/model.js')).DISPATCH_ROLES, ...(await import('./lib/payments/model.js')).PAY_ROLES };
+roleLabels.admin = 'Administrator'; roleLabels.salesperson = 'Salesperson';
+
+if (SEC.IS_PRODUCTION) {
+  // Production never runs on demo data: first start builds an empty system with one administrator.
+  if (!fs.existsSync(path.join(store.DATA_DIR, 'db.json'))) {
+    const { ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
+    if (!ADMIN_EMAIL || !ADMIN_PASSWORD) { console.error('First production start needs ADMIN_EMAIL and ADMIN_PASSWORD (the administrator changes the password at first sign-in).'); process.exit(1); }
+    const problem = SEC.passwordProblem(ADMIN_PASSWORD, { email: ADMIN_EMAIL });
+    if (problem) { console.error(`ADMIN_PASSWORD rejected: ${problem}.`); process.exit(1); }
+  }
+  load(() => seedProductionDb({ adminEmail: process.env.ADMIN_EMAIL, adminPassword: process.env.ADMIN_PASSWORD, adminName: process.env.ADMIN_NAME, companyName: process.env.COMPANY_NAME, companyDomain: process.env.COMPANY_DOMAIN, salesInbox: process.env.SALES_INBOX }));
+  if (store.db.settings.demoMode || store.db.users.some((u) => /@shivamcast\.demo$/i.test(u.email))) { console.error(`DATA_DIR ${store.DATA_DIR} contains demo data. Point production at its own empty data folder.`); process.exit(1); }
+} else load(seedDb);
 const getDb = () => store.db;
+const demoOn = () => !SEC.IS_PRODUCTION && !!getDb().settings.demoMode;
+function secLog(action, detail, req, extra = {}) {
+  const d = getDb(); d.securityLog ||= [];
+  d.securityLog.unshift({ id: uid('sec_'), at: now(), action, detail, ip: req ? SEC.clientIp(req) : '', ...extra });
+  if (d.securityLog.length > 5000) d.securityLog.length = 5000;
+  save();
+}
 
 const PORT = Number(process.env.PORT || 4485);
-const sessions = new Map(); // sid -> { userId, exp }
 
+const DUMMY_HASH = hashPassword(crypto.randomBytes(12).toString('hex'));
 // ---------- helpers ----------
 const json = (res, code, data) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(data)); };
 const fail = (res, code, msg) => json(res, code, { error: msg });
@@ -58,11 +80,12 @@ async function body(req) {
 }
 function cookies(req) { return Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=').map(decodeURIComponent)).filter((x) => x[0])); }
 function currentUser(req) {
-  const s = sessions.get(cookies(req).sid);
-  if (!s || s.exp < Date.now()) return null;
-  return getDb().users.find((u) => u.id === s.userId) || null;
+  const id = SEC.sessionUser(cookies(req).sid);
+  const u = id && getDb().users.find((x) => x.id === id);
+  return u && !u.disabled ? u : null;
 }
-const publicUser = (u) => u && { id: u.id, name: u.name, email: u.email, role: u.role, salespersonId: u.salespersonId };
+const publicUser = (u) => u && { id: u.id, name: u.name, email: u.email, role: u.role, salespersonId: u.salespersonId, mustChangePassword: !!u.mustChangePassword };
+const adminUserView = (u) => ({ ...publicUser(u), roleLabel: roleLabels[u.role] || u.role, disabled: !!u.disabled, lastLoginAt: u.lastLoginAt || null, createdAt: u.createdAt || null, activeSessions: SEC.activeSessionCount(u.id) });
 const isAdmin = (u) => u?.role === 'admin';
 const canActOn = (u, enq) => isAdmin(u) || !enq.assignedTo || enq.assignedTo === u.salespersonId;
 
@@ -182,15 +205,23 @@ async function api(req, res, url) {
   const [r0, r1, r2, r3] = parts;
 
   // Public endpoints
+  if (r0 === 'public-config') return json(res, 200, { demo: demoOn(), companyName: d.settings.companyName });
   if (r0 === 'login' && req.method === 'POST') {
     const b = await body(req);
-    const u = d.users.find((x) => x.email.toLowerCase() === String(b.email || '').toLowerCase());
-    if (!u || !verifyPassword(String(b.password || ''), u.password)) return fail(res, 401, 'Invalid email or password');
+    const email = String(b.email || '').trim().toLowerCase(), ip = SEC.clientIp(req);
+    const locked = SEC.loginLocked(email, ip);
+    if (locked) { secLog('login.locked', `Sign-in refused for ${email} – too many failed attempts`, req); return fail(res, 429, `Too many failed attempts. Try again in ${locked} minute(s).`); }
+    const u = d.users.find((x) => x.email.toLowerCase() === email);
+    // compare against a dummy hash when the user doesn't exist, so timing doesn't reveal which emails are registered
+    const ok = u ? verifyPassword(String(b.password || ''), u.password) : (verifyPassword(String(b.password || ''), DUMMY_HASH), false);
+    if (!ok) { SEC.loginFailed(email, ip); secLog('login.failed', `Failed sign-in for ${email}`, req); return fail(res, 401, 'Invalid email or password'); }
+    if (u.disabled) { secLog('login.disabled', `Sign-in by disabled account ${email}`, req); return fail(res, 403, 'This account is disabled – contact your administrator'); }
     const sp = u.salespersonId && d.salespersons.find((s) => s.id === u.salespersonId);
     if (sp && !sp.active) return fail(res, 403, 'This salesperson account is disabled');
-    const sid = crypto.randomBytes(24).toString('hex');
-    sessions.set(sid, { userId: u.id, exp: Date.now() + 12 * 3600e3 });
-    res.setHeader('set-cookie', `sid=${sid}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200`);
+    SEC.loginSucceeded(email);
+    u.lastLoginAt = now(); save();
+    secLog('login.ok', `${u.name} signed in`, req, { userId: u.id });
+    res.setHeader('set-cookie', SEC.cookieFor(SEC.createSession(u.id, ip)));
     return json(res, 200, publicUser(u));
   }
   if (r0 === 'gmail' && r1 === 'push' && req.method === 'POST') {
@@ -219,7 +250,19 @@ async function api(req, res, url) {
   const user = currentUser(req);
   if (!user) return fail(res, 401, 'Not signed in');
 
-  if (r0 === 'logout') { sessions.delete(cookies(req).sid); res.setHeader('set-cookie', 'sid=; Path=/; Max-Age=0'); return json(res, 200, { ok: true }); }
+  if (r0 === 'logout') { SEC.destroySession(cookies(req).sid); res.setHeader('set-cookie', SEC.clearCookie()); return json(res, 200, { ok: true }); }
+  if (r0 === 'account' && r1 === 'password' && req.method === 'POST') {
+    const b = await body(req);
+    if (!verifyPassword(String(b.current || ''), user.password)) { secLog('password.change.failed', `${user.name}: wrong current password`, req, { userId: user.id }); return fail(res, 400, 'Current password is not correct'); }
+    const problem = SEC.passwordProblem(b.next, user);
+    if (problem) return fail(res, 400, problem);
+    if (b.next === b.current) return fail(res, 400, 'Choose a password different from the current one');
+    user.password = hashPassword(b.next); user.mustChangePassword = false; user.passwordChangedAt = now(); save();
+    const ended = SEC.destroyUserSessions(user.id, cookies(req).sid);
+    secLog('password.changed', `${user.name} changed their password${ended ? ` – ${ended} other session(s) signed out` : ''}`, req, { userId: user.id });
+    return json(res, 200, publicUser(user));
+  }
+  if (user.mustChangePassword && r0 !== 'me') return json(res, 403, { error: 'Change your password before continuing', code: 'PASSWORD_CHANGE_REQUIRED' });
   if (r0 === 'me') return json(res, 200, publicUser(user));
   if (r0 === 'meta') return json(res, 200, { fieldGroups: FIELD_GROUPS, categories: EMAIL_CATEGORIES, statuses: ENQUIRY_STATUSES, crmStages: crm.STAGES, designRoles: designModel.ROLE_LABEL, integrations: integrations(), companyName: d.settings.companyName });
 
@@ -591,7 +634,7 @@ async function api(req, res, url) {
     if (!isAdmin(user)) return fail(res, 403, 'Administrator access required');
     const b = await body(req);
     const keys = ['companyName', 'companyDomain', 'salesInbox', 'monitoringStartDate', 'historicalImport', 'historicalImportFrom', 'syncIntervalMin', 'crmCreateOn', 'zohoDedupe', 'demoMode'];
-    for (const k of keys) if (k in b) d.settings[k] = b[k];
+    for (const k of keys) if (k in b && !(k === 'demoMode' && SEC.IS_PRODUCTION)) d.settings[k] = b[k];
     if (b.thresholds) d.settings.thresholds = { classification: Number(b.thresholds.classification), industry: Number(b.thresholds.industry) };
     P.log('config.updated', 'Settings updated.', { actor: user.name });
     scheduleSync();
@@ -609,18 +652,57 @@ async function api(req, res, url) {
   }
   if (r0 === 'users') {
     if (!isAdmin(user)) return fail(res, 403, 'Administrator access required');
-    if (req.method === 'GET') return json(res, 200, d.users.map(publicUser));
-    if (req.method === 'POST') {
-      const b = await body(req);
-      if (!b.email || !b.password || String(b.password).length < 8) return fail(res, 400, 'Email and a password of at least 8 characters are required');
-      if (d.users.some((u) => u.email.toLowerCase() === b.email.toLowerCase())) return fail(res, 409, 'User exists');
-      const u = { id: uid('usr_'), name: b.name || b.email, email: b.email, role: ['admin', 'design_engineer', 'design_manager', 'production_manager', 'production_supervisor', 'production_operator', 'quality', 'quality_manager', 'management'].includes(b.role) ? b.role : 'salesperson', salespersonId: b.salespersonId || null, password: hashPassword(b.password) };
+    if (r1 === 'roles') return json(res, 200, roleLabels);
+    if (r1 === 'security-log') return json(res, 200, (d.securityLog || []).slice(0, 1000));
+    if (!r1 && req.method === 'GET') return json(res, 200, d.users.map(adminUserView));
+    const b = req.method === 'GET' ? {} : await body(req);
+    if (!r1 && req.method === 'POST') {
+      const email = String(b.email || '').trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(res, 400, 'Enter a valid email address');
+      if (!roleLabels[b.role]) return fail(res, 400, 'Choose a role');
+      if (d.users.some((u) => u.email.toLowerCase() === email)) return fail(res, 409, 'A user with this email already exists');
+      if (b.role === 'salesperson' && !b.salespersonId) return fail(res, 400, 'Link the salesperson record (Configuration → Salespersons)');
+      const problem = SEC.passwordProblem(b.password, { email });
+      if (problem) return fail(res, 400, `Temporary password: ${problem}`);
+      const u = { id: uid('usr_'), name: String(b.name || email).trim(), email, role: b.role, salespersonId: b.role === 'salesperson' ? b.salespersonId : null, password: hashPassword(b.password), mustChangePassword: true, createdAt: now(), createdBy: user.name };
       d.users.push(u); save();
-      return json(res, 201, publicUser(u));
+      secLog('user.created', `${user.name} created ${u.email} as ${roleLabels[u.role]}`, req, { userId: u.id });
+      return json(res, 201, adminUserView(u));
     }
+    const target = r1 && d.users.find((u) => u.id === r1);
+    if (!target) return fail(res, 404, 'User not found');
+    const admins = d.users.filter((u) => u.role === 'admin' && !u.disabled);
+    if (r2 === 'reset-password' && req.method === 'POST') {
+      const problem = SEC.passwordProblem(b.password, target);
+      if (problem) return fail(res, 400, `Temporary password: ${problem}`);
+      target.password = hashPassword(b.password); target.mustChangePassword = true; save();
+      const ended = SEC.destroyUserSessions(target.id);
+      secLog('user.password.reset', `${user.name} reset the password for ${target.email} (${ended} session(s) signed out)`, req, { userId: target.id });
+      return json(res, 200, adminUserView(target));
+    }
+    if (req.method === 'PATCH') {
+      const changes = [];
+      if ('role' in b && b.role !== target.role) {
+        if (!roleLabels[b.role]) return fail(res, 400, 'Unknown role');
+        if (target.role === 'admin' && admins.length === 1 && admins[0].id === target.id) return fail(res, 409, 'This is the only administrator – make someone else an administrator first');
+        if (b.role === 'salesperson' && !target.salespersonId && !b.salespersonId) return fail(res, 400, 'Link the salesperson record first');
+        changes.push(`role ${roleLabels[target.role] || target.role} → ${roleLabels[b.role]}`); target.role = b.role; if (b.salespersonId) target.salespersonId = b.salespersonId;
+      }
+      if ('disabled' in b && !!b.disabled !== !!target.disabled) {
+        if (b.disabled && target.id === user.id) return fail(res, 409, 'You cannot disable your own account');
+        if (b.disabled && target.role === 'admin' && admins.length === 1) return fail(res, 409, 'This is the only active administrator');
+        target.disabled = !!b.disabled; changes.push(b.disabled ? 'disabled' : 're-enabled');
+        if (b.disabled) SEC.destroyUserSessions(target.id);
+      }
+      if ('name' in b && String(b.name).trim() && b.name !== target.name) { changes.push(`name → ${b.name}`); target.name = String(b.name).trim(); }
+      if (changes.length) { save(); secLog('user.updated', `${user.name} updated ${target.email}: ${changes.join(', ')}`, req, { userId: target.id }); }
+      return json(res, 200, adminUserView(target));
+    }
+    return fail(res, 405, 'Method not allowed');
   }
   if (r0 === 'demo' && r1 === 'reset' && req.method === 'POST') {
     if (!isAdmin(user)) return fail(res, 403, 'Administrator access required');
+    if (!demoOn()) return fail(res, 403, 'Demo reset is only available in demo mode');
     const fresh = seedDb();
     for (const k of ['emails', 'enquiries', 'drafts', 'logs', 'notifications', 'counters']) d[k] = fresh[k];
     d.crm = { leads: [], accounts: [], contacts: [], activities: [] };
@@ -638,9 +720,12 @@ async function api(req, res, url) {
   return fail(res, 404, 'Unknown endpoint');
 }
 
+const STARTED = Date.now();
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  SEC.securityHeaders(res);
   try {
+    if (url.pathname === '/healthz') { try { fs.accessSync(store.DATA_DIR, fs.constants.W_OK); return json(res, 200, { ok: true, uptimeSec: Math.round((Date.now() - STARTED) / 1000), mode: SEC.IS_PRODUCTION ? 'production' : 'demo' }); } catch { return json(res, 503, { ok: false, error: 'data folder not writable' }); } }
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     let file = path.join(ROOT, 'public', path.normalize(url.pathname).replace(/^(\.\.[/\\])+/, ''));
     if (!file.startsWith(path.join(ROOT, 'public')) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(ROOT, 'public', 'index.html');
@@ -648,7 +733,7 @@ const server = http.createServer(async (req, res) => {
     fs.createReadStream(file).pipe(res);
   } catch (e) {
     console.error(e);
-    if (!res.headersSent) fail(res, 500, e.message);
+    if (!res.headersSent) fail(res, e instanceof SyntaxError ? 400 : 500, e instanceof SyntaxError ? 'Request body is not valid JSON' : SEC.IS_PRODUCTION ? 'Something went wrong – the error has been logged' : e.message);
   }
 });
 
@@ -666,7 +751,7 @@ function scheduleSync() {
 
 async function bootDemo() {
   const d = getDb();
-  if (!d.settings.demoMode || d.emails.length) return;
+  if (!demoOn() || d.emails.length) return;
   // Oldest first so enquiry IDs follow arrival order
   const samples = [...d.demoInbox].sort((a, b) => b.hoursAgo - a.hoursAgo);
   for (const s of samples) {
@@ -718,13 +803,16 @@ server.listen(PORT, () => {
   console.log(`Shivam Cast Enquiry Automation → http://localhost:${PORT}`);
   console.log(`AI engine: ${ai.aiInfo().model} | Gmail: ${gmail.gmailConnected() ? 'connected' : gmail.gmailConfigured() ? 'configured, not connected' : 'not configured'} | Zoho: ${zoho.zohoConfigured() ? 'configured' : 'not configured'}`);
   scheduleSync();
-  designDemo.ensureDesignUsers();
-  prodDemo.ensureProductionUsers();
-  qualDemo.ensureQualityUsers();
-  invDemo.ensureInventoryUsers();
-  dispDemo.ensureDispatchUsers();
-  payDemo.ensurePaymentUsers();
-  bootDemo().then(() => (getDb().settings.demoMode ? designDemo.seedDesignDemo().then(() => prodDemo.seedProductionDemo()).then(() => qualDemo.seedQualityDemo()).then(() => invDemo.seedInventoryDemo()).then(() => dispDemo.seedDispatchDemo()).then(() => payDemo.seedPaymentsDemo()) : null)).catch((e) => console.error('demo seed failed', e));
+  if (SEC.IS_PRODUCTION) console.log('Production mode: demo data and demo accounts are disabled.');
+  if (demoOn()) {
+    designDemo.ensureDesignUsers();
+    prodDemo.ensureProductionUsers();
+    qualDemo.ensureQualityUsers();
+    invDemo.ensureInventoryUsers();
+    dispDemo.ensureDispatchUsers();
+    payDemo.ensurePaymentUsers();
+  }
+  bootDemo().then(() => (demoOn() ? designDemo.seedDesignDemo().then(() => prodDemo.seedProductionDemo()).then(() => qualDemo.seedQualityDemo()).then(() => invDemo.seedInventoryDemo()).then(() => dispDemo.seedDispatchDemo()).then(() => payDemo.seedPaymentsDemo()) : null)).catch((e) => console.error('demo seed failed', e));
 });
 process.on('SIGINT', () => { saveNow(); process.exit(0); });
 process.on('SIGTERM', () => { saveNow(); process.exit(0); });

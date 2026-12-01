@@ -145,6 +145,7 @@ const NAV_SALES = [
   ['templates', 'Email Templates', 'cal'],
   ['logs', 'Automation Logs', 'logs'],
   ['settings', 'Settings', 'settings'],
+  ['users', 'Users & Access', 'people'],
   ['architecture', 'System Architecture', 'arch'],
 ];
 const NAV_DESIGN = DESIGN.nav;
@@ -178,7 +179,7 @@ function renderShell() {
       <a class="brand" href="#/dashboard"><img class="brand-mark-img" src="/logo-mark-light.png" alt=""><div><div class="brand-name">Shivam Cast Products</div><div class="brand-sub">Manufacturers &amp; Engineers</div></div></a>
       <nav class="nav">${navHtml}</nav>
       <div class="sidebar-foot" id="me-btn"><span class="me-av">${esc(initials(u.name).slice(0, 1))}</span><div class="me-txt"><div class="who">${esc(u.name.replace(/ –.*$/, ''))}</div><div class="role">${role}</div></div><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
-        <div class="me-menu hidden" id="me-menu"><div class="xs muted" style="padding:8px 12px">${esc(u.email)}</div><button id="logout">${icon('logout')} Sign out</button></div></div>
+        <div class="me-menu hidden" id="me-menu"><div class="xs muted" style="padding:8px 12px">${esc(u.email)}</div><button id="chpw">${icon('edit')} Change password</button><button id="logout">${icon('logout')} Sign out</button></div></div>
     </aside>
     <div class="main">
       <header class="topbar">
@@ -192,6 +193,7 @@ function renderShell() {
     </div>
   </div>`;
   $('#me-btn').onclick = (e) => { if (!e.target.closest('#me-menu')) $('#me-menu').classList.toggle('hidden'); };
+  $('#chpw').onclick = () => renderChangePassword(false);
   $('#logout').onclick = async () => { await api('logout', { method: 'POST' }); state.user = null; state.es?.close(); renderLogin(); };
   $('#bell').onclick = toggleNotifs;
   $('#search-btn').onclick = globalSearch;
@@ -250,10 +252,32 @@ function connectStream() {
   es.addEventListener('notify', soft);
 }
 
+
+// ======================================================================
+// Users & Access (administrator) – one place for every module's accounts
+// ======================================================================
+async function viewUsers(view) {
+  if (state.user.role !== 'admin') { view.innerHTML = `<div class="banner amber">${icon('info')}<div>Only an administrator can manage users.</div></div>`; return; }
+  const [users, roles, sec, sps] = await Promise.all([api('users'), api('users/roles'), api('users/security-log'), api('salespersons')]);
+  const dt = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+  view.innerHTML = `<div class="page-head"><div><h2>Users &amp; Access</h2><p>Every account across all seven modules. New and reset passwords are temporary – the person must choose their own at first sign-in. Disabled people can't sign in and are signed out immediately.</p></div><span class="spacer"></span><button class="btn black lg" id="add">${icon('plus')} Add user</button></div>
+  <div class="card"><div class="card-body flush"><div class="table-wrap"><table class="t"><thead><tr><th>Name</th><th>Role</th><th>Last sign-in</th><th>Sessions</th><th>Status</th><th></th></tr></thead><tbody>
+  ${users.map((u) => `<tr><td><div class="primary-text">${esc(u.name)}</div><div class="sub">${esc(u.email)}</div></td><td><select class="input sm" data-role="${u.id}" style="width:auto">${Object.entries(roles).map(([k, l]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></td><td class="small">${dt(u.lastLoginAt)}</td><td class="small">${u.activeSessions}</td><td>${u.disabled ? pill('Disabled', 'red') : u.mustChangePassword ? pill('Temporary password', 'amber') : pill('Active', 'green')}</td><td class="nowrap"><button class="btn sm" data-reset="${u.id}">Reset password</button> <button class="btn sm ${u.disabled ? '' : 'danger'}" data-dis="${u.id}" ${u.id === state.user.id ? 'disabled' : ''}>${u.disabled ? 'Enable' : 'Disable'}</button></td></tr>`).join('')}</tbody></table></div></div></div>
+  <div class="card" style="margin-top:16px"><div class="card-head"><h3>Sign-in &amp; security activity</h3><span class="xs muted">latest 50</span></div><div class="card-body flush"><table class="t"><tbody>${sec.slice(0, 50).map((e) => `<tr><td class="nowrap small">${dt(e.at)}</td><td class="mono xs">${esc(e.action)}</td><td class="small">${esc(e.detail)}</td><td class="xs muted">${esc(e.ip)}</td></tr>`).join('') || `<tr><td class="small muted">Nothing yet.</td></tr>`}</tbody></table></div></div>`;
+  $$('[data-role]', view).forEach((sel) => (sel.onchange = async () => { try { await tryAct(() => api(`users/${sel.dataset.role}`, { method: 'PATCH', body: { role: sel.value } }), 'Role updated'); } catch { /* error toast shown */ } router(); }));
+  $$('[data-dis]', view).forEach((b) => (b.onclick = async () => { const u = users.find((x) => x.id === b.dataset.dis); if (!u.disabled && !(await confirmBox(`Disable ${u.name}?`, 'They are signed out immediately and cannot sign in until re-enabled. Their records stay.', 'Disable', true))) return; try { await tryAct(() => api(`users/${u.id}`, { method: 'PATCH', body: { disabled: !u.disabled } }), u.disabled ? 'Enabled' : 'Disabled'); } catch { /* shown */ } router(); }));
+  const pwModal = (title, okLabel, extra, fn) => {
+    const m = modal({ title, body: `${extra}<label class="f">Temporary password</label><input class="input mono" id="tp" autocomplete="off"><div class="hint">10+ characters, letters and numbers. Share it with the person privately; they must change it at first sign-in.</div>`, foot: `<button class="btn" data-dismiss>Cancel</button><button class="btn black" id="ok">${okLabel}</button>` });
+    $('#ok', m.el).onclick = async () => { try { await tryAct(() => fn(m.el), 'Done'); m.close(); router(); } catch { /* error toast shown */ } };
+  };
+  $$('[data-reset]', view).forEach((b) => (b.onclick = () => { const u = users.find((x) => x.id === b.dataset.reset); pwModal(`Reset password – ${u.name}`, 'Reset', `<p class="small" style="margin-top:0">All of ${esc(u.name)}'s sessions are signed out.</p>`, (el) => api(`users/${u.id}/reset-password`, { body: { password: $('#tp', el).value } })); }));
+  $('#add').onclick = () => pwModal('Add user', 'Create user', `<div class="form-grid"><div><label class="f">Name</label><input class="input" id="un"></div><div><label class="f">Email</label><input class="input" id="ue" type="email"></div><div><label class="f">Role</label><select class="input" id="ur">${Object.entries(roles).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div><div><label class="f">Salesperson record (salesperson role only)</label><select class="input" id="us"><option value="">—</option>${sps.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div></div><div style="height:8px"></div>`, (el) => api('users', { body: { name: $('#un', el).value, email: $('#ue', el).value, role: $('#ur', el).value, salespersonId: $('#us', el).value || undefined, password: $('#tp', el).value } }));
+}
+
 // ---------- router ----------
 const routes = {
   dashboard: viewDashboard, inbox: viewInbox, enquiries: viewEnquiries, assignments: viewAssignments, approvals: viewApprovals,
-  salespersons: viewSalespersons, routing: viewRouting, templates: viewTemplates, logs: viewLogs, settings: viewSettings, architecture: viewArchitecture, crm: viewCrm, accounts: viewAccounts, tasks: viewTasks,
+  salespersons: viewSalespersons, routing: viewRouting, templates: viewTemplates, logs: viewLogs, settings: viewSettings, users: viewUsers, architecture: viewArchitecture, crm: viewCrm, accounts: viewAccounts, tasks: viewTasks,
   ...DESIGN.routes,
   ...PROD.routes,
   ...QUAL.routes,
@@ -1214,7 +1238,8 @@ async function viewArchitecture(view) {
 // ======================================================================
 // Login + boot
 // ======================================================================
-function renderLogin(err) {
+async function renderLogin(err) {
+  const cfg = await fetch('/api/public-config').then((r) => r.json()).catch(() => ({ demo: false }));
   $('#app').innerHTML = `<div class="login">
     <div class="login-art">
       <div class="brand-logo lg"><img src="/logo.png" alt="Shivam Cast Products – Manufacturers &amp; Engineers"></div>
@@ -1228,7 +1253,7 @@ function renderLogin(err) {
       <div class="stack"><div><label class="f">Email</label><input class="input" id="le" type="email" autocomplete="username" required></div>
       <div><label class="f">Password</label><input class="input" id="lp" type="password" autocomplete="current-password" required></div>
       <button class="btn primary" style="width:100%;justify-content:center;height:38px">Sign in</button></div>
-      <div class="demo-creds"><strong>Demo logins</strong> (password <span class="mono">shivam123</span>)<br>
+      ${cfg.demo ? `<div class="demo-creds"><strong>Demo logins</strong> (password <span class="mono">shivam123</span>)<br>
         <button type="button" data-u="admin@shivamcast.demo">admin@shivamcast.demo – Administrator</button>
         <button type="button" data-u="arjun.rao@shivamcast.demo">arjun.rao@shivamcast.demo – Power &amp; Energy</button>
         <button type="button" data-u="neha.shah@shivamcast.demo">neha.shah@shivamcast.demo – HVAC &amp; Building Services</button>
@@ -1238,9 +1263,10 @@ function renderLogin(err) {
         <button type="button" data-u="manoj.kumar@shivamcast.demo">manoj.kumar@shivamcast.demo – Production Operator</button>
         <button type="button" data-u="vikas.rao@shivamcast.demo">vikas.rao@shivamcast.demo – Quality Manager</button>
         <button type="button" data-u="anita.desai@shivamcast.demo">anita.desai@shivamcast.demo – Quality Inspector</button>
-        <span class="xs muted">…one login per vertical salesperson (see Salespersons)</span></div>
+        <span class="xs muted">…one login per vertical salesperson (see Salespersons)</span></div>` : ''}
     </form></div></div>`;
   $$('[data-u]').forEach((b) => (b.onclick = () => { $('#le').value = b.dataset.u; $('#lp').value = 'shivam123'; }));
+  if (!cfg.demo) $('#le').focus();
   $('#lf').onsubmit = async (e) => {
     e.preventDefault();
     try { state.user = await api('login', { body: { email: $('#le').value, password: $('#lp').value } }); await boot(); } catch (er) { renderLogin(er.message); }
@@ -1249,8 +1275,27 @@ function renderLogin(err) {
 
 async function boot() {
   try { state.user = state.user || (await api('me')); } catch { return renderLogin(); }
+  if (state.user.mustChangePassword) return renderChangePassword(true);
   state.meta = await api('meta');
   renderShell();
   router();
+}
+function renderChangePassword(forced) {
+  $('#app').innerHTML = `<div class="login"><div class="login-form" style="margin:auto"><form id="cp">
+    <img src="/logo.png" alt="Shivam Cast Products" style="height:44px;display:block;margin-bottom:22px"><h2>${forced ? 'Choose a new password' : 'Change password'}</h2>
+    <p class="muted" style="margin:0 0 18px">${forced ? 'Your account was set up with a temporary password. Choose your own before continuing.' : 'You stay signed in here; your other sessions are signed out.'}</p>
+    <div id="cp-err"></div>
+    <div class="stack"><div><label class="f">Current password</label><input class="input" id="cp-c" type="password" autocomplete="current-password" required></div>
+    <div><label class="f">New password</label><input class="input" id="cp-n" type="password" autocomplete="new-password" required><div class="hint">At least 10 characters, with letters and numbers. Not a common password.</div></div>
+    <div><label class="f">Repeat new password</label><input class="input" id="cp-r" type="password" autocomplete="new-password" required></div>
+    <button class="btn primary" style="width:100%;justify-content:center;height:38px">Save password</button>
+    ${forced ? '' : '<button type="button" class="btn" id="cp-x" style="width:100%;justify-content:center;margin-top:8px">Cancel</button>'}</div></form></div></div>`;
+  if ($('#cp-x')) $('#cp-x').onclick = () => boot();
+  $('#cp').onsubmit = async (e) => {
+    e.preventDefault();
+    const err = (m) => ($('#cp-err').innerHTML = `<div class="banner red" style="margin-bottom:12px">${icon('alert')}<div>${esc(m)}</div></div>`);
+    if ($('#cp-n').value !== $('#cp-r').value) return err("The two new passwords don't match");
+    try { state.user = await api('account/password', { body: { current: $('#cp-c').value, next: $('#cp-n').value } }); toast('Password changed'); await boot(); } catch (er) { err(er.message); }
+  };
 }
 boot();
