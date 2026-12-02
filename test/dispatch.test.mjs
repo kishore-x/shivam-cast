@@ -81,8 +81,23 @@ test('damage on delivery stays an open exception after approval', async () => {
   assert.equal(a.status, 'Delivery Exception', 'approval does not close a discrepancy');
 });
 
+test('an exception needs a manager, a reason and a real settlement before it clears', async () => {
+  const body = { resolution: 'Credit / price adjustment agreed', note: 'Credit note CN-T1 for 1 damaged unit' };
+  assert.equal((await de.post(`dispatch/orders/${S.order.id}/delivery/resolve`, body)).status, 403, 'executive cannot resolve');
+  assert.equal((await dm.post(`dispatch/orders/${S.order.id}/delivery/resolve`, { ...body, note: '' })).status, 400, 'details required');
+  assert.equal((await dm.post(`dispatch/orders/${S.order.id}/delivery/resolve`, { ...body, resolution: 'whatever' })).status, 400);
+  assert.equal((await dm.post(`dispatch/orders/${S.order.id}/delivery/resolve`, { ...body, acceptedQty: 5 })).status, 400, 'cannot settle more than is open');
+  const done = (await dm.post(`dispatch/orders/${S.order.id}/delivery/resolve`, body)).body;
+  assert.equal(done.status, 'Delivered');
+  assert.equal(done.delivery.deliveredQty, 4); assert.equal(done.delivery.damagedQty, 0);
+  assert.equal(done.delivery.resolution.by, 'Alok Bhatt');
+  assert.equal((await dm.post(`dispatch/orders/${S.order.id}/delivery/resolve`, body)).status, 409, 'nothing left to resolve');
+  const audit = (await dm.get('dispatch/audit')).body;
+  assert.ok(audit.some((a) => a.action === 'delivery.resolve'));
+});
+
 test('customer document ZIP holds only approved documents and is a valid archive', async () => {
-  const done = (await dm.get('dispatch/orders')).body.find((o) => o.soNo === 'SO-2611-090' && o.status === 'Delivered');
+  const done = (await dm.get('dispatch/orders')).body.find((o) => o.number === 'DO-1'); // the seeded order whose document package was approved and submitted
   const z = await dm.get(`dispatch/orders/${done.id}/docpackage/zip`);
   assert.equal(z.status, 200); assert.match(z.headers.get('content-type'), /zip/);
   const buf = z.body;

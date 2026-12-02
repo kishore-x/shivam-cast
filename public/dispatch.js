@@ -303,7 +303,8 @@ function renderDelivery(el, o) {
   </div>
   <div style="margin-top:8px">${dl.approved ? pill('Approved', 'green') : pill('Awaiting manager approval', 'amber')}</div>
   ${can('delivery.approve') && !dl.approved ? `<button class="btn black" id="d-approve" style="margin-top:10px">Approve confirmation</button>` : ''}
-  ${(dl.damagedQty > 0 || dl.shortageQty > 0) ? `<div class="banner amber" style="margin-top:10px">${icon('alert')}<div>Unresolved discrepancy – this order stays in Delivery Exception until a follow-up action (replacement dispatch, credit, etc.) is recorded outside this screen.</div></div>` : ''}`
+  ${(dl.damagedQty > 0 || dl.shortageQty > 0) ? `<div class="banner amber" style="margin-top:10px">${icon('alert')}<div>Unresolved discrepancy (${num(dl.damagedQty)} damaged, ${num(dl.shortageQty)} short) – the order stays in Delivery Exception until a manager records how it was settled.${can('delivery.approve') && dl.approved ? ' <button class="btn sm black" id="d-resolve" style="margin-left:8px">Record resolution</button>' : !dl.approved ? ' Approve the confirmation first.' : ''}</div></div>` : ''}
+  ${dl.resolution ? `<div class="banner green" style="margin-top:10px">${icon('check')}<div>Exception resolved by ${esc(dl.resolution.by)} (${dmy(dl.resolution.at)}): <strong>${esc(dl.resolution.type)}</strong> – ${esc(dl.resolution.note)}</div></div>` : ''}`
   : can('delivery.record') && ['Dispatched', 'In Transit', 'Delivery Exception'].includes(o.status) ? `<div class="form-grid">
     <div><label class="f">Delivery date</label><input class="input" type="date" id="dl-date" value="${new Date().toISOString().slice(0, 10)}"></div>
     <div><label class="f">Delivered qty</label><input class="input" type="number" id="dl-del" value="${o.quantity}"></div>
@@ -318,6 +319,11 @@ function renderDelivery(el, o) {
   : empty('This order is not yet in a deliverable state.', 'target')}
   </div></div>`;
   if ($('#dl-save', el)) $('#dl-save', el).onclick = () => tryAct(() => api(`dispatch/orders/${o.id}/delivery`, { body: { deliveryDate: $('#dl-date', el).value, deliveredQty: $('#dl-del', el).value, damagedQty: $('#dl-dam', el).value, shortageQty: $('#dl-sh', el).value, receivedBy: $('#dl-rb', el).value, customerContact: $('#dl-cc', el).value, acknowledgement: $('#dl-ack', el).value, exceptionReason: $('#dl-ex', el).value, remarks: $('#dl-rem', el).value } }), 'Delivery recorded').then(router);
+  if ($('#d-resolve', el)) $('#d-resolve', el).onclick = () => {
+    const open = (dl.damagedQty || 0) + (dl.shortageQty || 0);
+    const m = modal({ title: `Resolve exception – ${o.number}`, body: `<p class="small" style="margin-top:0">${num(open)} unit(s) are damaged or short. Record how the customer and Shivam Cast settled it.</p><div class="form-grid"><div><label class="f">Resolution</label><select class="input" id="rs-t">${META.exceptionResolutions.map((x) => `<option>${esc(x)}</option>`).join('')}</select></div><div><label class="f">Units settled</label><input class="input" type="number" id="rs-q" value="${open}" max="${open}"></div><div class="full"><label class="f">Details *</label><textarea class="input" id="rs-n" rows="2" placeholder="e.g. Credit note CN/26-27/014, or replacement DO-5"></textarea></div></div>`, foot: '<button class="btn" data-dismiss>Cancel</button><button class="btn black" id="rs-ok">Record resolution</button>' });
+    $('#rs-ok', m.el).onclick = async () => { try { await tryAct(() => api(`dispatch/orders/${o.id}/delivery/resolve`, { body: { resolution: $('#rs-t', m.el).value, acceptedQty: $('#rs-q', m.el).value, note: $('#rs-n', m.el).value } }), 'Exception resolved'); m.close(); router(); } catch { /* shown */ } };
+  };
   if ($('#d-approve', el)) $('#d-approve', el).onclick = () => tryAct(() => api(`dispatch/orders/${o.id}/delivery/approve`, { method: 'POST' }), 'Delivery confirmation approved').then(router);
 }
 

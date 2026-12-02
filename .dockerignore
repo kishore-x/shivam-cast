@@ -1,0 +1,9 @@
+node_modules
+data
+backups
+.git
+.env
+proposal
+test
+samples
+*.log

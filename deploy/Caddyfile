@@ -1,0 +1,9 @@
+{$DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 35MB
+	}
+	reverse_proxy app:4485 {
+		flush_interval -1   # keeps the live-update stream (SSE) flowing
+	}
+}

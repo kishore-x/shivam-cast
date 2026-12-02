@@ -117,3 +117,34 @@ test('Excel import is all-or-nothing', async () => {
   assert.equal((await im.get('inventory/materials')).body.length, before + 2);
   assert.equal((await op.post('inventory/materials/import', { data: xlsx([H]), commit: true })).status, 403);
 });
+
+test('approval limits: a purchase order above the limit can only be approved by the roles configured for it', async () => {
+  const bad = await admin.put('inventory/settings', { po: { tiers: [{ upto: 50000, approvers: ['purchase_manager'] }, { upto: null, approvers: ['admin'] }] } });
+  assert.equal(bad.status, 400, 'admin must stay on every tier');
+  assert.equal((await admin.put('inventory/settings', { po: { tiers: [{ upto: 5000, approvers: ['admin'] }, { upto: 100, approvers: ['admin'] }, { upto: null, approvers: ['admin'] }] } })).status, 400, 'limits must increase');
+  assert.equal((await pm.put('inventory/settings', {})).status, 403, 'only admin edits limits');
+  const ok = await admin.put('inventory/settings', { po: { tiers: [{ upto: 50000, approvers: ['admin', 'purchase_manager'] }, { upto: null, approvers: ['admin'] }] } });
+  assert.equal(ok.status, 200);
+  const mk = async (qty) => { const po = (await pe.post('inventory/pos', { supplierId: S.sup.id, lines: [{ materialId: S.m.id, qty, rate: 1000 }] })).body; await pe.post(`inventory/pos/${po.id}/submit`); return po; };
+  const small = await mk(10);  // ₹10,000
+  const large = await mk(100); // ₹1,00,000
+  assert.equal((await pm.post(`inventory/pos/${small.id}/decide`, { decision: 'Approved' })).status, 200, 'within the manager\'s tier');
+  const refused = await pm.post(`inventory/pos/${large.id}/decide`, { decision: 'Approved' });
+  assert.equal(refused.status, 403); assert.match(refused.body.error, /limited to: admin/);
+  assert.equal((await admin.post(`inventory/pos/${large.id}/decide`, { decision: 'Approved' })).status, 200);
+  assert.equal((await admin.get('inventory/audit')).body.some((a) => a.action === 'settings.update'), true);
+});
+
+test('unit conversion: goods delivered in sheets are stocked in kilograms', async () => {
+  assert.equal((await im.put(`inventory/materials/${S.m.id}/conversions`, { conversions: [{ unit: 'Kg', factor: 2 }] })).status, 400, 'stock unit is not a conversion');
+  assert.equal((await im.put(`inventory/materials/${S.m.id}/conversions`, { conversions: [{ unit: 'Sheet', factor: 0 }] })).status, 400);
+  assert.equal((await im.put(`inventory/materials/${S.m.id}/conversions`, { conversions: [{ unit: 'Sheet', factor: 24.5 }] })).status, 200);
+  const po = (await pe.post('inventory/pos', { supplierId: S.sup.id, lines: [{ materialId: S.m.id, qty: 100, rate: 400 }] })).body;
+  await pe.post(`inventory/pos/${po.id}/submit`); await admin.post(`inventory/pos/${po.id}/decide`, { decision: 'Approved' }); await pe.post(`inventory/pos/${po.id}/send`);
+  const line = (await pe.get(`inventory/pos/${po.id}`)).body.lines[0].id;
+  assert.equal((await pe.post('inventory/grns', { poId: po.id, lines: [{ poLineId: line, qty: 2, unit: 'Drum', batchNo: 'U-0' }] })).status, 400, 'unknown unit refused');
+  assert.equal((await pe.post('inventory/grns', { poId: po.id, lines: [{ poLineId: line, qty: 5, unit: 'Sheet', batchNo: 'U-0' }] })).status, 400, '5 sheets = 122.5 kg exceeds the 100 kg ordered');
+  const grn = (await pe.post('inventory/grns', { poId: po.id, lines: [{ poLineId: line, qty: 2, unit: 'Sheet', batchNo: 'U-1', heatNo: 'UH-1' }] })).body;
+  assert.equal(grn.lines[0].qtyReceived, 49, '2 sheets × 24.5 kg');
+  assert.equal((await pe.get(`inventory/pos/${po.id}`)).body.lines[0].receivedQty, 49);
+});

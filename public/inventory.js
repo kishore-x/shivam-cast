@@ -18,11 +18,12 @@ export function registerInventory(SC) {
       ['i-suppliers', 'Suppliers', 'people'],
       ['i-reports', 'Reports', 'logs'],
       ['i-audit', 'Audit Log', 'logs'],
+      ['i-settings', 'Approval Limits', 'settings'],
     ],
     routes: {
       'i-dashboard': viewDashboard, 'i-materials': viewMaterials, 'i-stock': viewStock, 'i-mrs': viewMRs,
       'i-prs': viewPRs, 'i-pos': viewPOs, 'i-grns': viewGRNs, 'i-returns': viewReturns,
-      'i-transfers': viewTransfers, 'i-suppliers': viewSuppliers, 'i-reports': viewReports, 'i-audit': viewAudit,
+      'i-transfers': viewTransfers, 'i-suppliers': viewSuppliers, 'i-reports': viewReports, 'i-audit': viewAudit, 'i-settings': viewSettings,
     },
     detail: { 'i-materials': viewMaterialDetail, 'i-mrs': viewMRDetail, 'i-prs': viewPRDetail, 'i-pos': viewPODetail, 'i-grns': viewGRNDetail },
   };
@@ -153,6 +154,17 @@ async function viewMaterialDetail(view, id) {
   <div class="card"><div class="card-head"><h3>Ledger (latest 200)</h3></div><div class="card-body flush">${ledgerTable(m.ledger)}</div></div>
   </div>`;
   if ($('#edit')) $('#edit').onclick = () => materialModal(m);
+  const conv = m.conversions || [];
+  $('#view').insertAdjacentHTML('beforeend', `<div class="card" style="margin-top:16px"><div class="card-head"><h3>Unit conversions</h3><span class="xs muted">stock unit: ${esc(m.uom)}</span></div><div class="card-body small">
+    ${conv.length ? conv.map((c) => `1 ${esc(c.unit)} = ${num(c.factor)} ${esc(m.uom)}`).join(' · ') : '<span class="muted">None. Goods are received in the stock unit only.</span>'}
+    ${can('material.manage') ? `<div style="margin-top:10px"><button class="btn sm" id="conv">${icon('edit')} Edit conversions</button></div>` : ''}</div></div>`);
+  if ($('#conv')) $('#conv').onclick = () => {
+    const row = (c = {}) => `<div class="form-grid" data-cv style="grid-template-columns:1fr 1fr auto;align-items:end;margin-bottom:6px"><div><label class="f">Delivery unit</label><input class="input" data-u value="${esc(c.unit || '')}" placeholder="e.g. Sheet"></div><div><label class="f">1 unit = ? ${esc(m.uom)}</label><input class="input" type="number" step="any" data-f value="${c.factor ?? ''}"></div><button class="btn" data-x>✕</button></div>`;
+    const md = modal({ title: `Conversions – ${m.code}`, body: `<p class="small" style="margin-top:0">When goods arrive in another unit, the Goods Receipt converts them to ${esc(m.uom)} before they reach stock.</p><div id="cv">${(conv.length ? conv : [{}]).map(row).join('')}</div><button class="btn sm" id="cv-add">${icon('plus')} Add unit</button>`, foot: '<button class="btn" data-dismiss>Cancel</button><button class="btn black" id="cv-ok">Save</button>' });
+    const bind = () => $$('[data-x]', md.el).forEach((b) => (b.onclick = () => b.closest('[data-cv]').remove()));
+    bind(); $('#cv-add', md.el).onclick = () => { $('#cv', md.el).insertAdjacentHTML('beforeend', row()); bind(); };
+    $('#cv-ok', md.el).onclick = async () => { try { await tryAct(() => api(`inventory/materials/${m.id}/conversions`, { method: 'PUT', body: { conversions: $$('[data-cv]', md.el).map((r) => ({ unit: $('[data-u]', r).value, factor: $('[data-f]', r).value })) } }), 'Saved'); md.close(); router(); } catch { /* shown */ } };
+  };
 }
 
 // ======================================================================
@@ -360,6 +372,7 @@ async function viewGRNs(view) {
 async function grnModal() {
   const pos = (await api('inventory/pos')).filter((p) => ['Sent to Supplier', 'Partially Received'].includes(p.status));
   if (!pos.length) return toast('No PO is sent to a supplier yet', true);
+  const matConv = Object.fromEntries((await api('inventory/materials')).map((x) => [x.id, x.conversions || []]));
   const m = modal({ title: 'Record Goods Receipt', wide: true, body: `<div class="form-grid"><div><label class="f">Purchase Order *</label><select class="input" id="g-po">${pos.map((p) => `<option value="${p.id}">${esc(p.number)} – ${esc(p.supplierName)}</option>`).join('')}</select></div>
   <div><label class="f">Supplier challan no.</label><input class="input" id="g-challan"></div></div>
   <div id="g-lines" style="margin-top:10px"></div>`,
@@ -367,7 +380,7 @@ async function grnModal() {
   const renderLines = () => {
     const po = pos.find((p) => p.id === $('#g-po', m.el).value);
     $('#g-lines', m.el).innerHTML = po.lines.filter((l) => l.receivedQty < l.qty).map((l) => `<div class="form-grid" data-poline="${l.id}" style="grid-template-columns:2fr 1fr 1fr 1fr;align-items:end;margin-bottom:6px">
-      <div><label class="f">${esc(l.materialCode)} (remaining ${num(l.qty - l.receivedQty)})</label><input class="input" type="number" data-l-qty value="${l.qty - l.receivedQty}"></div>
+      <div><label class="f">${esc(l.materialCode)} (remaining ${num(l.qty - l.receivedQty)} ${esc(l.uom)})</label><div style="display:flex;gap:6px"><input class="input" type="number" step="any" data-l-qty value="${l.qty - l.receivedQty}"><select class="input" data-l-unit style="width:auto">${[l.uom, ...((matConv[l.materialId] || []).map((c) => c.unit))].map((u) => `<option>${esc(u)}</option>`).join('')}</select></div></div>
       <div><label class="f">Batch No. *</label><input class="input" data-l-batch></div>
       <div><label class="f">Heat No.</label><input class="input" data-l-heat></div>
       <label class="row" style="align-self:center"><input type="checkbox" data-l-use checked> Receive this line</label></div>`).join('');
@@ -375,7 +388,7 @@ async function grnModal() {
   renderLines();
   $('#g-po', m.el).onchange = renderLines;
   $('#g-ok', m.el).onclick = async () => {
-    const lines = $$('[data-poline]', m.el).filter((l) => $('[data-l-use]', l).checked).map((l) => ({ poLineId: l.dataset.poline, qty: $('[data-l-qty]', l).value, batchNo: $('[data-l-batch]', l).value.trim(), heatNo: $('[data-l-heat]', l).value.trim() || null }));
+    const lines = $$('[data-poline]', m.el).filter((l) => $('[data-l-use]', l).checked).map((l) => ({ poLineId: l.dataset.poline, qty: $('[data-l-qty]', l).value, unit: $('[data-l-unit]', l).value, batchNo: $('[data-l-batch]', l).value.trim(), heatNo: $('[data-l-heat]', l).value.trim() || null }));
     if (!lines.length) return toast('Select at least one line', true);
     const grn = await tryAct(() => api('inventory/grns', { body: { poId: $('#g-po', m.el).value, supplierChallanNo: $('#g-challan', m.el).value, lines } }), 'GRN recorded, quarantined');
     m.close(); location.hash = `#/i-grns/${grn.id}`;
@@ -540,4 +553,28 @@ async function viewAudit(view) {
   const rows = await api('inventory/audit');
   view.innerHTML = `<div class="page-head"><div><h2>Audit Log</h2></div></div>
   <div class="card"><div class="card-body flush">${rows.length ? `<table class="t"><tbody>${rows.map((a) => `<tr><td class="nowrap small">${dmy(a.at)}</td><td class="mono xs">${esc(a.action)}</td><td class="small">${esc(a.detail)}</td><td class="small">${esc(a.by)}</td></tr>`).join('')}</tbody></table>` : empty('No activity yet.', 'logs')}</div></div>`;
+}
+
+// ======================================================================
+// Approval limits (administrator)
+// ======================================================================
+async function viewSettings(view) {
+  await meta(true);
+  const st = META.settings, roles = META.approverRoles, ed = can('config.edit');
+  const label = (r) => META.roles[r] || { admin: 'Admin', accounts_manager: 'Accounts Manager' }[r] || r;
+  const boxes = (name, sel) => roles.map((r) => `<label class="row small"><input type="checkbox" data-grp="${name}" value="${r}" ${sel.includes(r) ? 'checked' : ''} ${ed && r !== 'admin' ? '' : 'disabled'}> ${esc(label(r))}</label>`).join('');
+  const tiers = st.po.tiers;
+  view.innerHTML = `<div class="page-head"><div><h2>Approval Limits</h2><p>Who may approve what. Admin always stays on the list so nothing can get stuck. The person who raised a document can never approve it, whatever the limits say.</p></div><span class="spacer"></span>${ed ? '<button class="btn black" id="save">Save</button>' : ''}</div>
+  <div class="grid g-2" style="align-items:start"><div class="stack">
+    <div class="card"><div class="card-head"><h3>Purchase requisitions</h3></div><div class="card-body">${boxes('pr', st.pr.approvers)}</div></div>
+    <div class="card"><div class="card-head"><h3>Stock adjustments</h3></div><div class="card-body"><label class="f">Needs approval when the quantity change is above</label><input class="input" type="number" id="adj-q" value="${st.adj.requireAboveQty}" ${ed ? '' : 'disabled'}><div class="hint">0 = every adjustment needs approval.</div><div style="margin-top:8px">${boxes('adj', st.adj.approvers)}</div></div></div>
+    <div class="card"><div class="card-head"><h3>Goods receipt</h3></div><div class="card-body"><label class="f">Landed cost uplift on received goods (%)</label><input class="input" type="number" step="0.1" id="lc" value="${st.landedCostPct}" ${ed ? '' : 'disabled'}><div class="hint">Freight / duty added to the unit cost of each accepted receipt.</div></div></div></div>
+    <div class="card"><div class="card-head"><h3>Purchase orders – by value</h3></div><div class="card-body" id="tiers">${tiers.map((t, i) => `<div class="card" data-tier style="margin-bottom:10px"><div class="card-body"><label class="f">${i === tiers.length - 1 ? 'Above the previous limit (no upper limit)' : 'Orders up to (₹)'}</label>${i === tiers.length - 1 ? '' : `<input class="input" type="number" data-upto value="${t.upto}" ${ed ? '' : 'disabled'}>`}<div style="margin-top:6px">${roles.map((r) => `<label class="row small"><input type="checkbox" value="${r}" ${t.approvers.includes(r) ? 'checked' : ''} ${ed && r !== 'admin' ? '' : 'disabled'}> ${esc(label(r))}</label>`).join('')}</div></div></div>`).join('')}
+      ${ed ? `<button class="btn sm" id="add-tier">${icon('plus')} Add a lower tier</button>` : ''}<div class="hint">Example: up to ₹50,000 → Purchase Manager; above → Admin only.</div></div></div></div>`;
+  if (!ed) return;
+  $('#add-tier').onclick = () => { const n = tiers.length; tiers.splice(n - 1, 0, { upto: (Number(tiers[n - 2]?.upto) || 0) + 100000, approvers: ['admin', 'purchase_manager'] }); view.querySelectorAll('[data-tier]'); readTiers(); viewSettingsRender(); };
+  const readTiers = () => $$('[data-tier]', view).forEach((el, i) => { tiers[i] = { upto: i === tiers.length - 1 ? null : Number($('[data-upto]', el).value), approvers: $$('input[type=checkbox]:checked', el).map((c) => c.value).concat(['admin']).filter((v, j, a) => a.indexOf(v) === j) }; });
+  const viewSettingsRender = () => { META.settings.po.tiers = tiers; router(); };
+  const group = (g) => $$(`[data-grp="${g}"]:checked`, view).map((c) => c.value).concat(['admin']).filter((v, j, a) => a.indexOf(v) === j);
+  $('#save').onclick = async () => { readTiers(); try { await tryAct(() => api('inventory/settings', { method: 'PUT', body: { pr: { approvers: group('pr') }, adj: { requireAboveQty: $('#adj-q').value, approvers: group('adj') }, po: { tiers }, landedCostPct: $('#lc').value } }), 'Approval limits saved'); } catch { /* shown */ } META = null; router(); };
 }

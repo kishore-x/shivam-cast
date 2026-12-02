@@ -1,0 +1,39 @@
+# Production stack: the app (never exposed directly) behind Caddy, which gets and renews the HTTPS certificate.
+#   cp deploy/.env.production.example .env   → fill it in
+#   docker compose up -d --build
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      APP_MODE: production
+      TRUST_PROXY: "true"
+      DATA_DIR: /data
+    volumes:
+      - shivam-data:/data
+    expose: ["4485"]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+  backup:
+    build: .
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c", "while true; do node scripts/backup.mjs --to /backups --keep ${BACKUP_KEEP:-30}; sleep 86400; done"]
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - shivam-data:/data:ro
+      - ./backups:/backups
+volumes:
+  shivam-data:
+  caddy-data:
+  caddy-config:
