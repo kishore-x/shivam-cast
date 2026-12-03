@@ -22,9 +22,11 @@ Demo logins (demo mode only): password `shivam123`, e.g. `admin@`, `kavita.shah@
 
 ## NOT verified – do these before a real go-live
 
-1. **The Docker image and compose stack have never been built or run** (no Docker daemon was available). Build and boot them on a test server, sign in, restart the container, and confirm data survives; confirm Caddy gets a certificate.
-2. **A restore drill on the real server** (backup → restore into a spare folder → start the app on it).
-3. Replace the placeholders in the quotation (vendor name, GSTIN) and re-check the competitor / cloud prices the client may raise.
+1. **SSH access to `13.202.252.229`**: `shivam-cast-key.pem` is created, EIP `13.202.252.229` is attached, and `sg-0a4be03bd6c668709` is configured, but port 22 timed out from the current network. Add `shivam-cast-key` to `~/.ssh/authorized_keys` using the old key.
+2. **The Docker image and compose stack have never been built or run** (no Docker daemon was available). Build and boot them on `13.202.252.229`, sign in, restart the container, and confirm data survives; confirm Caddy gets a certificate.
+3. **A restore drill on the real server** (backup → restore into a spare folder → start the app on it).
+4. **Vercel deployment**: `vercel.json` is ready (`outputDirectory: "public"`, rewrites `/api/(.*)` and `/healthz` to `https://13.202.252.229.sslip.io`). Run `vercel --prod` and test end-to-end login.
+5. Replace the placeholders in the quotation (vendor name, GSTIN) and re-check the competitor / cloud prices the client may raise.
 
 ## Not built (deliberately cut; all listed in the README under Known limitations)
 

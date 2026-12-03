@@ -1,6 +1,8 @@
 node_modules/
 data/
 .env
+.env.production
 .DS_Store
 *.log
+*.pem
 backups/

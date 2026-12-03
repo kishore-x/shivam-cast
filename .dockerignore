@@ -3,7 +3,13 @@ data
 backups
 .git
 .env
+.env.*
+*.pem
+*.log
 proposal
 test
 samples
-*.log
+vercel.json
+CLAUDE.md
+HANDOFF.md
+README.md
