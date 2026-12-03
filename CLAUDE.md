@@ -17,6 +17,11 @@ Seven modules in one app: Sales/CRM, Design & Costing, Production, Quality, Inve
 ## Demo workspace (admin feature)
 Settings -> "Demo workspace" switch (`POST /api/demo/workspace {on, rebuild}`, admin only). Fills all 7 modules with sample data for sales demos using a SEPARATE dataset (`data/demo-db.json`); the real `db.json` is never read or written while it is on. Global switch: everyone sees the demo and a banner until it is switched off; a restart returns to real data. Demo staff accounts get unusable passwords (the admin enters as themselves); account/users/gmail/settings writes are blocked inside it; Zoho is never called from it. Code: `lib/store.js` (`enterDemo/adoptDemo/leaveDemo`), `setDemoWorkspace` in `server.js`, test `test/demo-workspace.test.mjs`.
 
+## CI / auto-deploy (see `deploy/DEPLOY.md`)
+- `.github/workflows/ci.yml`: `npm test` on every push/PR. `frontend.yml`: public/** -> Vercel only (needs owner-set secrets `VERCEL_TOKEN/ORG_ID/PROJECT_ID`). Backend: `deploy/shivam-deploy.sh` installed on the VM as `/usr/local/bin/shivam-deploy` + systemd timer (20 s poll): deploys only when backend files changed AND the `test` check passed; backup, build, health check, **automatic rollback**. State in `/var/lib/shivam-deploy/`; logs `journalctl -u shivam-deploy`.
+- Editing the deploy script/units needs a manual re-install on the VM (command in `deploy/DEPLOY.md`).
+- Owner-only still to do: Vercel secrets, branch protection on main (require PR + `test` check + code owners).
+
 ## Rules
 - **Route guard**: Use `&& !r1` when guarding sub-action routes in `routes.js`.
 - **Process check**: Use `pgrep -f "^node server.js"` (not `pgrep -f "node server.js"`, which matches the shell).

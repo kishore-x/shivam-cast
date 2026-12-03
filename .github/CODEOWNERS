@@ -1,0 +1,9 @@
+# Files that control what runs on the production server or who can deploy. With branch protection
+# ("Require review from Code Owners") a change here needs the owner's approval before it can reach main.
+/.github/            @kishore-x
+/deploy/             @kishore-x
+/Dockerfile          @kishore-x
+/docker-compose.yml  @kishore-x
+/lib/security.js     @kishore-x
+/server.js           @kishore-x
+/vercel.json         @kishore-x

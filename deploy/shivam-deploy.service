@@ -1,0 +1,11 @@
+[Unit]
+Description=Shivam Cast backend auto-deploy (pull, health check, rollback)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ec2-user
+Group=docker
+ExecStart=/usr/local/bin/shivam-deploy
+TimeoutStartSec=20min

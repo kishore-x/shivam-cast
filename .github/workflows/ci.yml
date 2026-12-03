@@ -1,0 +1,21 @@
+# Runs the whole test suite on every push to main and on every pull request (including from forks).
+# No secrets are used here. The VM only deploys a commit after the "test" check below passes.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test

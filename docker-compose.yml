@@ -4,6 +4,7 @@
 services:
   app:
     build: .
+    image: shivam-cast:local   # one image shared by app + backup, so a deploy builds once
     restart: unless-stopped
     env_file: .env.production
     environment:
@@ -54,7 +55,7 @@ services:
         max-file: "3"
 
   backup:
-    build: .
+    image: shivam-cast:local
     restart: unless-stopped
     depends_on:
       app:
