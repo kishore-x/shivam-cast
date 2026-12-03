@@ -1,4 +1,6 @@
 {
+  "framework": null,
+  "buildCommand": "",
   "outputDirectory": "public",
   "rewrites": [
     {
@@ -34,3 +36,4 @@
     }
   ]
 }
+
