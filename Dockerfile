@@ -13,7 +13,7 @@ COPY server.js ./
 COPY lib ./lib
 COPY public ./public
 COPY scripts ./scripts
-RUN mkdir -p /data && chown -R node:node /data /app
+RUN mkdir -p /data /backups && chown -R node:node /data /backups /app
 VOLUME ["/data"]
 USER node
 EXPOSE 4485

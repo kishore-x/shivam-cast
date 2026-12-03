@@ -42,7 +42,7 @@ services:
       - caddy-data:/data
       - caddy-config:/config
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -59,6 +59,8 @@ services:
     depends_on:
       app:
         condition: service_healthy
+    healthcheck:
+      disable: true
     entrypoint: ["/bin/sh", "-c", "while true; do node scripts/backup.mjs --to /backups --keep ${BACKUP_KEEP:-30}; sleep 86400; done"]
     environment:
       DATA_DIR: /data
