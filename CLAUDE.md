@@ -25,12 +25,14 @@ Seven modules in one app: Sales/CRM, Design & Costing, Production, Quality, Inve
 - **EC2 Instance**: `i-00e071955206c0da3` (`t3.small`, Amazon Linux 2023, `ami-0aa274f398ee3f123`, `Name=shivam-cast-prod`)
 - **Elastic IP**: `13.202.252.229` (`eipalloc-0001fa353f892b760`)
 - **Hostname**: `13.202.252.229.sslip.io`
-- **Security Group**: `sg-0a4be03bd6c668709` (port 22 restricted to `157.50.0.87/32`; ports 80 & 443 open to `0.0.0.0/0`; port 4485 closed)
+- **Security Group**: `sg-0a4be03bd6c668709` (port 22 restricted to `157.50.0.87/32` and `157.50.6.243/32`; ports 80 & 443 open to `0.0.0.0/0`; port 4485 closed)
 - **Key Pair**: `shivam-cast-key` (`shivam-cast-key.pem` locally, `chmod 400`)
-- **Verified**: `npm test` (55/55 passing); EC2 instance running & 2/2 status checks passed; `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `vercel.json` updated.
-- **Not yet verified**: SSH access to VM (port 22 timed out from current network); Docker build/run on VM; Caddy HTTPS cert; restore drill on VM; Vercel deployment & end-to-end login.
+- **Vercel URL**: `https://shivam-cast.vercel.app`
+- **Verified**: `npm test` (55/55 passing); EC2 instance running & 2/2 status checks passed; SSH access via `shivam-cast-key.pem`; Docker Compose stack (`app`, `caddy`, `backup`) built and running on VM; Caddy HTTPS cert valid for `13.202.252.229.sslip.io`; `/healthz` returns `{"ok":true,"mode":"production"}` both directly and via Vercel; stack restart verified; backup & restore drill passed (`/tmp/restore-test` booted on port 4486 and answered `/healthz`); end-to-end `/api/login` via `https://shivam-cast.vercel.app` returned `200`, `Set-Cookie` (`HttpOnly; SameSite=Lax; Secure`), and `mustChangePassword: true`.
+- **Not yet verified**: None for deployment; open items from the client remain in `README.md`.
 
 ## Next Steps
-1. Add `shivam-cast-key.pem` public key to `~/.ssh/authorized_keys` on `13.202.252.229` using the old key, then verify `ssh -i shivam-cast-key.pem ec2-user@13.202.252.229 'echo ok'`.
-2. Deploy Docker Compose stack on VM (`/opt/shivam-cast`), create `.env.production`, verify `/healthz`, Caddy HTTPS, restart persistence, and backup/restore drill.
-3. Deploy `public/` to Vercel (`vercel --prod`) and test end-to-end login through the Vercel URL.
+1. Sign in at `https://shivam-cast.vercel.app` with `admin@cfai.com` (password in `/opt/shivam-cast/.env.production` on the VM) and change the temporary password.
+2. Delete the old EC2 key pair `mumbai-test-20261128` once no longer needed.
+3. Address client open items in `README.md` before final go-live.
+
