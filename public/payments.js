@@ -282,7 +282,7 @@ async function viewPayment(view, id) {
   view.innerHTML = `<div class="row small" style="margin-bottom:10px"><a href="#/f-payments">← Payment Records</a></div>
   <div class="enq-head"><div class="row wrap"><span class="id mono">${esc(p.ref)}</span>${sp(p.status)}<span class="spacer"></span>
     ${can('payment.record') && p.status === 'Draft' ? `<button class="btn black" id="sub">Submit for verification</button>` : ''}
-    ${can('payment.verify') && p.status === 'Pending Verification' ? `<button class="btn" id="rej">Reject</button><button class="btn black" id="ver">${icon('check')} Verify payment</button>` : ''}
+    ${can('payment.verify') && p.status === 'Pending Verification' ? `<button class="btn" id="rej">Reject</button>${p.recordedBy !== state.user?.name ? `<button class="btn black" id="ver">${icon('check')} Verify payment</button>` : ''}` : ''}
     ${can('payment.allocate') && p.status === 'Verified' && p.unallocated > 0 ? `<button class="btn black" id="alc">Allocate ${inr(p.unallocated)}</button>` : ''}
     ${can('payment.reverse') && p.status === 'Verified' ? `<button class="btn danger" id="rev">Reverse payment</button>` : ''}</div>
   <h2>${inr(p.amount)} from ${esc(p.customer)}</h2>

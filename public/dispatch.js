@@ -144,7 +144,8 @@ async function viewRequestDetail(view, id) {
 
 function decideModal(kind, id, decision) {
   const ep = { request: `dispatch/requests/${id}/decide`, order: `dispatch/orders/${id}/decide` }[kind];
-  const m = modal({ title: `${decision} ${kind}`, body: '<label class="f">Note (optional)</label><textarea class="input" id="dn" rows="2"></textarea>', foot: `<button class="btn" data-dismiss>Cancel</button><button class="btn black" id="dok">${decision}</button>` });
+  const verb = { Approved: 'Approve', Rejected: 'Reject' }[decision] || decision;
+  const m = modal({ title: `${verb} ${kind}`, body: '<label class="f">Note (optional)</label><textarea class="input" id="dn" rows="2"></textarea>', foot: `<button class="btn" data-dismiss>Cancel</button><button class="btn black" id="dok">${verb}</button>` });
   $('#dok', m.el).onclick = async () => { await tryAct(() => api(ep, { body: { decision, note: $('#dn', m.el).value } }), `${decision}`); m.close(); router(); };
 }
 

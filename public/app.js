@@ -70,7 +70,9 @@ function toast(msg, err = false) {
   $('#toast-root').append(t);
   setTimeout(() => t.remove(), err ? 6000 : 3200);
 }
-const tryAct = async (fn, ok) => { try { const r = await fn(); if (ok) toast(ok); return r; } catch (e) { toast(e.message, true); throw e; } };
+const tryAct = async (fn, ok) => { try { const r = await fn(); if (ok) toast(ok); return r; } catch (e) { toast(e.message, true); e.shown = true; throw e; } };
+// Errors already shown to the user as a toast must not also appear as uncaught-promise noise.
+window.addEventListener('unhandledrejection', (ev) => { if (ev.reason?.shown) ev.preventDefault(); });
 
 // ---------- formatting ----------
 const fmtDate = (d) => (d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
