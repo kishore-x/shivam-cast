@@ -2,6 +2,7 @@
   "framework": null,
   "buildCommand": "",
   "outputDirectory": "public",
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- public vercel.json .vercelignore",
   "rewrites": [
     {
       "source": "/api/(.*)",
@@ -36,4 +37,3 @@
     }
   ]
 }
-

@@ -2,7 +2,7 @@
 
 | What changed in the push | What happens | Touches the VM? |
 |---|---|---|
-| `public/**`, `vercel.json`, `.vercelignore` | GitHub Action `Deploy frontend` -> Vercel, smoke test, auto-rollback on failure | **No** |
+| `public/**`, `vercel.json`, `.vercelignore` | Vercel's own GitHub integration deploys it (Vercel skips builds when no frontend file changed - `ignoreCommand` in `vercel.json`) | **No** |
 | `server.js`, `lib/**`, `scripts/**`, `Dockerfile`, `docker-compose.yml`, `deploy/**`, `package*.json` | VM deployer (below) | Yes |
 | Docs / tests only | nothing | No |
 
@@ -26,7 +26,7 @@ The deployed commit is in `/var/lib/shivam-deploy/deployed`. **Changing `deploy/
 `sudo install -m755 deploy/shivam-deploy.sh /usr/local/bin/shivam-deploy && sudo cp deploy/shivam-deploy.{service,timer} /etc/systemd/system/ && sudo systemctl daemon-reload`.
 
 ## One-time setup the repository OWNER must do (collaborators cannot)
-1. **Secrets** (Settings -> Secrets and variables -> Actions, ideally under an Environment named `production` restricted to branch `main`): `VERCEL_TOKEN` (Vercel -> Account -> Tokens), `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (both in `.vercel/project.json` after `vercel link`).
+1. **Connect Vercel to the repo** (no tokens or secrets needed): the repo owner opens GitHub -> Settings -> Applications -> Vercel -> Configure and grants access to `shivam-cast`. Then, from the project folder: `vercel git connect https://github.com/kishore-x/shivam-cast` (or Vercel dashboard -> project -> Settings -> Git -> Connect).
 2. **Branch protection on `main`** (Settings -> Branches): require a pull request, require the `test` status check, require review from Code Owners (`.github/CODEOWNERS`), block force pushes. Without this any collaborator push goes straight to production.
 3. Settings -> Actions -> General: "Require approval for first-time contributors"; keep default `GITHUB_TOKEN` permissions read-only.
 
