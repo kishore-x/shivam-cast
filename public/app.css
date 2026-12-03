@@ -707,3 +707,7 @@ table.dimt td { padding: 4px 6px; }
 .kvrow { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 10px; }
 .kvrow .f { margin: 0; color: #5a6578; font-weight: 500; }
 @media (max-width: 1100px) { .two { grid-template-columns: 1fr; } }
+
+.demo-bar { display:flex; align-items:center; gap:10px; background:#fff4d6; color:#6b4a00; border-bottom:1px solid #f0d58a; padding:7px 18px; font-size:13px; }
+.demo-bar svg { width:16px; height:16px; flex:none; }
+.demo-bar .btn.sm { padding:3px 10px; font-size:12px; }

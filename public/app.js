@@ -189,9 +189,11 @@ function renderShell() {
         <div style="position:relative"><button class="tb-btn" id="bell" title="Notifications">${icon('bell')}<span class="reddot hidden" id="pip"></span></button><div id="notif"></div></div>
         <span class="tb-av" title="${esc(state.meta.companyName)}">${esc((state.meta.companyName || 'S')[0])}</span>
       </header>
+      ${state.meta?.demoWorkspace ? `<div class="demo-bar">${icon('info')}<span><strong>DEMO WORKSPACE</strong> – sample data for presentations. Your real data is untouched and is not shown here.</span><span class="spacer"></span>${u.role === 'admin' ? `<button class="btn sm" id="demo-exit">Exit demo</button>` : ''}</div>` : ''}
       <main class="content" id="view"></main>
     </div>
   </div>`;
+  if ($('#demo-exit')) $('#demo-exit').onclick = async () => { await tryAct(() => api('demo/workspace', { method: 'POST', body: { on: false } })); location.hash = '#/settings'; location.reload(); };
   $('#me-btn').onclick = (e) => { if (!e.target.closest('#me-menu')) $('#me-menu').classList.toggle('hidden'); };
   $('#chpw').onclick = () => renderChangePassword(false);
   $('#logout').onclick = async () => { await api('logout', { method: 'POST' }); state.user = null; state.es?.close(); renderLogin(); };
@@ -921,10 +923,22 @@ async function viewSettings(view, q) {
       ${card('AI engine', `<span class="chip ${ig.ai.enabled ? 'on' : 'demo'}"><span class="dot"></span>${ig.ai.enabled ? 'Claude' : 'Rule engine'}</span>`, ig.ai.enabled
         ? `<dl class="kv"><dt>Model</dt><dd class="mono">${esc(ig.ai.model)}</dd><dt>Used for</dt><dd>Classification, extraction (incl. PDF &amp; image attachments), industry, draft personalisation</dd></dl>`
         : `<p class="small" style="margin:0">Running the built-in rule engine (conservative pattern matching – never invents values). Set <span class="mono">ANTHROPIC_API_KEY</span> in <span class="mono">.env</span> to enable Claude for full-language understanding, PDF drawings and images.</p>`)}
+      ${admin ? card('Demo workspace', `<span class="chip ${state.meta.demoWorkspace ? 'demo' : 'off'}"><span class="dot"></span>${state.meta.demoWorkspace ? 'ON' : 'Off'}</span>`, `<p class="small" style="margin-top:0">Switch on to fill every module (Sales, Design, Production, Quality, Inventory, Dispatch, Payments) with realistic sample data for a customer demo. It is a <strong>separate dataset</strong> – your real data is never changed, and it comes back when you switch off. Everyone using the system sees the demo while it is on, so use it when the team is not working. Zoho and Gmail are never touched.</p>
+        <div class="row"><button class="btn ${state.meta.demoWorkspace ? '' : 'primary'}" id="demo-ws">${state.meta.demoWorkspace ? 'Switch demo OFF' : 'Switch demo ON'}</button>${state.meta.demoWorkspace ? '<button class="btn danger" id="demo-rebuild">Rebuild demo data</button>' : ''}</div>`) : ''}
       ${card('Demo mode', `<label class="switch"><input type="checkbox" id="demoMode" ${s.demoMode ? 'checked' : ''} ${dis}><span></span></label>`, `<p class="small" style="margin-top:0">When integrations are not connected, CRM leads and approved sends are simulated and clearly labelled. Turn off for production so nothing is silently simulated.</p>${admin ? `<button class="btn danger" id="reset">${icon('refresh')} Reset demo data</button>` : ''}`)}
     </div>
   </div>`;
   if (!admin) return;
+  const flipDemo = async (on, rebuild) => {
+    const btn = $(on ? '#demo-ws' : '#demo-ws') || $('#demo-rebuild'); if (btn) { btn.disabled = true; btn.textContent = on ? 'Building demo data… (first time takes a little while)' : 'Switching…'; }
+    try { await api('demo/workspace', { method: 'POST', body: { on, rebuild } }); location.hash = '#/dashboard'; location.reload(); }
+    catch (e) { toast(e.message || 'Could not switch'); router(); }
+  };
+  if ($('#demo-ws')) $('#demo-ws').onclick = async () => {
+    const on = !state.meta.demoWorkspace;
+    if (await confirmBox(on ? 'Switch demo workspace ON' : 'Switch demo workspace OFF', on ? 'Everyone will see sample data until you switch it off. Real data is not changed. Continue?' : 'Go back to the real data?', on ? 'Switch ON' : 'Switch OFF', on)) await flipDemo(on, false);
+  };
+  if ($('#demo-rebuild')) $('#demo-rebuild').onclick = async () => { if (await confirmBox('Rebuild demo data', 'Throws away the current demo data and generates a fresh set. Real data is not affected.', 'Rebuild', true)) await flipDemo(true, true); };
   $('#save').onclick = async () => {
     const iso = (id) => ($('#' + id).value ? new Date($('#' + id).value).toISOString() : null);
     await tryAct(() => api('settings', { method: 'PUT', body: {

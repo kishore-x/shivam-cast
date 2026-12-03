@@ -57,7 +57,46 @@ if (SEC.IS_PRODUCTION) {
   if (store.db.settings.demoMode || store.db.users.some((u) => /@shivamcast\.demo$/i.test(u.email))) { console.error(`DATA_DIR ${store.DATA_DIR} contains demo data. Point production at its own empty data folder.`); process.exit(1); }
 } else load(seedDb);
 const getDb = () => store.db;
-const demoOn = () => !SEC.IS_PRODUCTION && !!getDb().settings.demoMode;
+const inDemoWs = () => store.isDemoWorkspace();
+const demoOn = () => inDemoWs() || (!SEC.IS_PRODUCTION && !!getDb().settings.demoMode);
+const showDemoLogins = () => !SEC.IS_PRODUCTION && !inDemoWs() && !!getDb().settings.demoMode;
+let switching = false;
+
+// Demo workspace (admin switch): a separate sample-data set for sales demos. Real data is never read or written while it is on.
+async function seedAllDemo() {
+  designDemo.ensureDesignUsers(); prodDemo.ensureProductionUsers(); qualDemo.ensureQualityUsers(); invDemo.ensureInventoryUsers(); dispDemo.ensureDispatchUsers(); payDemo.ensurePaymentUsers();
+  await bootDemo();
+  await designDemo.seedDesignDemo(); await prodDemo.seedProductionDemo(); await qualDemo.seedQualityDemo();
+  await invDemo.seedInventoryDemo(); await dispDemo.seedDispatchDemo(); await payDemo.seedPaymentsDemo();
+}
+// Demo staff accounts never get a usable password: a public site must not have well-known logins. The admin enters the demo as themselves.
+const lockDemoAccounts = (d) => { for (const u of d.users) if (/@shivamcast\.demo$/i.test(u.email)) u.password = `${crypto.randomBytes(16).toString('hex')}:${crypto.randomBytes(32).toString('hex')}`; };
+async function setDemoWorkspace(on, { rebuild = false } = {}) {
+  if (switching) throw new Error('A switch is already in progress');
+  switching = true;
+  try {
+    if (!on) { store.leaveDemo(); return; }
+    const real = store.db;
+    const hadData = store.enterDemo({ rebuild });
+    if (!hadData) {
+      try {
+        const fresh = seedDb();
+        const mine = structuredClone(real.users);
+        fresh.users = [...mine, ...fresh.users.filter((u) => !mine.some((m) => m.email === u.email))];
+        fresh.settings = { ...fresh.settings, demoMode: true, companyName: real.settings.companyName || fresh.settings.companyName };
+        delete fresh.settings.gmail;
+        store.adoptDemo(fresh);
+        await seedAllDemo();
+        lockDemoAccounts(store.db);
+        store.saveNow();
+      } catch (e) { store.leaveDemo(); try { fs.unlinkSync(path.join(store.DATA_DIR, 'demo-db.json')); } catch {} throw e; }
+    } else {
+      // keep real accounts in step with the real system (new users, password changes) each time the demo is entered
+      for (const u of real.users) { const i = store.db.users.findIndex((x) => x.email === u.email); if (i >= 0) store.db.users[i] = structuredClone(u); else store.db.users.push(structuredClone(u)); }
+      store.saveNow();
+    }
+  } finally { switching = false; }
+}
 function secLog(action, detail, req, extra = {}) {
   const d = getDb(); d.securityLog ||= [];
   d.securityLog.unshift({ id: uid('sec_'), at: now(), action, detail, ip: req ? SEC.clientIp(req) : '', ...extra });
@@ -203,9 +242,10 @@ async function api(req, res, url) {
   const d = getDb();
   const parts = url.pathname.replace(/^\/api\//, '').split('/');
   const [r0, r1, r2, r3] = parts;
+  if (switching) return fail(res, 503, 'Switching workspace – try again in a few seconds');
 
   // Public endpoints
-  if (r0 === 'public-config') return json(res, 200, { demo: demoOn(), companyName: d.settings.companyName });
+  if (r0 === 'public-config') return json(res, 200, { demo: showDemoLogins(), demoWorkspace: inDemoWs(), companyName: d.settings.companyName });
   if (r0 === 'login' && req.method === 'POST') {
     const b = await body(req);
     const email = String(b.email || '').trim().toLowerCase(), ip = SEC.clientIp(req);
@@ -250,6 +290,20 @@ async function api(req, res, url) {
   const user = currentUser(req);
   if (!user) return fail(res, 401, 'Not signed in');
 
+  // Demo workspace: sample data only. Anything that touches real accounts or real mailbox/CRM connections is blocked.
+  if (inDemoWs() && req.method !== 'GET' && ['account', 'users', 'gmail', 'settings'].includes(r0)) return fail(res, 409, 'Not available in the demo workspace – exit the demo first');
+  if (r0 === 'demo' && r1 === 'workspace') {
+    if (!isAdmin(user)) return fail(res, 403, 'Administrator access required');
+    if (req.method === 'GET') return json(res, 200, { active: inDemoWs(), hasData: store.demoWorkspaceExists() });
+    if (req.method === 'POST') {
+      const b = await body(req);
+      try { await setDemoWorkspace(!!b.on, { rebuild: !!b.rebuild }); }
+      catch (e) { console.error('demo workspace switch failed', e); return fail(res, 500, `Could not switch workspace: ${e.message}`); }
+      secLog(b.on ? 'demo.workspace.on' : 'demo.workspace.off', `${user.name} ${b.on ? (b.rebuild ? 'rebuilt and entered' : 'entered') : 'left'} the demo workspace`, req, { userId: user.id });
+      return json(res, 200, { active: inDemoWs(), hasData: store.demoWorkspaceExists() });
+    }
+    return fail(res, 405, 'Method not allowed');
+  }
   if (r0 === 'logout') { SEC.destroySession(cookies(req).sid); res.setHeader('set-cookie', SEC.clearCookie()); return json(res, 200, { ok: true }); }
   if (r0 === 'account' && r1 === 'password' && req.method === 'POST') {
     const b = await body(req);
@@ -264,7 +318,7 @@ async function api(req, res, url) {
   }
   if (user.mustChangePassword && r0 !== 'me') return json(res, 403, { error: 'Change your password before continuing', code: 'PASSWORD_CHANGE_REQUIRED' });
   if (r0 === 'me') return json(res, 200, publicUser(user));
-  if (r0 === 'meta') return json(res, 200, { fieldGroups: FIELD_GROUPS, categories: EMAIL_CATEGORIES, statuses: ENQUIRY_STATUSES, crmStages: crm.STAGES, designRoles: designModel.ROLE_LABEL, integrations: integrations(), companyName: d.settings.companyName });
+  if (r0 === 'meta') return json(res, 200, { demoWorkspace: inDemoWs(), fieldGroups: FIELD_GROUPS, categories: EMAIL_CATEGORIES, statuses: ENQUIRY_STATUSES, crmStages: crm.STAGES, designRoles: designModel.ROLE_LABEL, integrations: integrations(), companyName: d.settings.companyName });
 
   if (r0 === 'stream') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
@@ -703,6 +757,7 @@ async function api(req, res, url) {
   if (r0 === 'demo' && r1 === 'reset' && req.method === 'POST') {
     if (!isAdmin(user)) return fail(res, 403, 'Administrator access required');
     if (!demoOn()) return fail(res, 403, 'Demo reset is only available in demo mode');
+    if (inDemoWs()) return fail(res, 400, 'Use "Rebuild demo data" in Settings');
     const fresh = seedDb();
     for (const k of ['emails', 'enquiries', 'drafts', 'logs', 'notifications', 'counters']) d[k] = fresh[k];
     d.crm = { leads: [], accounts: [], contacts: [], activities: [] };
