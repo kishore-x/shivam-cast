@@ -6,7 +6,7 @@ Seven modules in one app: Sales/CRM, Design & Costing, Production, Quality, Inve
 
 ## How to Run & Test
 - `npm start` — starts the server on `http://localhost:4485` in demo mode.
-- `npm test` — runs `node --test test/*.test.mjs` (56 tests; each starts its own server and throwaway data folder).
+- `npm test` — runs `node --test test/*.test.mjs` (64 tests; each starts its own server and throwaway data folder).
 
 ## Architecture & Per-Module Pattern
 - Entry point: `server.js`
@@ -16,6 +16,9 @@ Seven modules in one app: Sales/CRM, Design & Costing, Production, Quality, Inve
 
 ## Demo workspace (admin feature)
 Settings -> "Demo workspace" switch (`POST /api/demo/workspace {on, rebuild}`, admin only). Fills all 7 modules with sample data for sales demos using a SEPARATE dataset (`data/demo-db.json`); the real `db.json` is never read or written while it is on. Global switch: everyone sees the demo and a banner until it is switched off; a restart returns to real data. Demo staff accounts get unusable passwords (the admin enters as themselves); account/users/gmail/settings writes are blocked inside it; Zoho is never called from it. Code: `lib/store.js` (`enterDemo/adoptDemo/leaveDemo`), `setDemoWorkspace` in `server.js`, test `test/demo-workspace.test.mjs`.
+
+## Latency tracker (admin only)
+`lib/latency.js`, hooked in `server.js` (`LAT.track` on every `/api` request) and `public/app.js` (`api()` / `router()`). Adds `x-db-ms` + `Server-Timing` to API responses (handler time); the browser sends `x-call/x-region/x-sent`, then attaches its measured round trip to its NEXT request as `x-prev="id:ms"` and page render times as `x-page` (no extra requests). Rows live in memory (cap 20k calls / 5k pages, pruned every 500) and are appended in batches to `data/latency.ndjson` - NOT in `db.json`. Stores only the normalised route (`GET dispatch/requests/:id`), never params/bodies/ids. Admin screen `#/latency` (auto-refresh 15 s) + `GET /api/latency/csv?type=calls|pages`; admin-only on the server. Overhead measured at about 5 microseconds per call (`test/latency.test.mjs`). Env: `LATENCY_MAX_CALLS`, `LATENCY_MAX_PAGES`.
 
 ## CI / auto-deploy (see `deploy/DEPLOY.md`)
 - `.github/workflows/ci.yml`: `npm test` on every push/PR. Frontend: Vercel's GitHub integration (no secrets); `ignoreCommand` in `vercel.json` skips builds unless public/** changed. Until the repo owner grants the Vercel GitHub app access to the repo, deploy the frontend by hand with `vercel deploy --prod`. Backend: `deploy/shivam-deploy.sh` installed on the VM as `/usr/local/bin/shivam-deploy` + systemd timer (20 s poll): deploys only when backend files changed AND the `test` check passed; backup, build, health check, **automatic rollback**. State in `/var/lib/shivam-deploy/`; logs `journalctl -u shivam-deploy`.

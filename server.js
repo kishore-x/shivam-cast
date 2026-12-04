@@ -41,6 +41,7 @@ const { paymentsApi } = await import('./lib/payments/routes.js');
 const payDemo = await import('./lib/payments/demo.js');
 
 const SEC = await import('./lib/security.js');
+const LAT = await import('./lib/latency.js');
 const { seedProductionDb } = await import('./lib/seed.js');
 const roleLabels = { ...(await import('./lib/production/service.js')).ROLE_LABEL, ...(await import('./lib/inventory/model.js')).INV_ROLES, ...(await import('./lib/dispatch/model.js')).DISPATCH_ROLES, ...(await import('./lib/payments/model.js')).PAY_ROLES };
 roleLabels.admin = 'Administrator'; roleLabels.salesperson = 'Salesperson';
@@ -108,7 +109,7 @@ const PORT = Number(process.env.PORT || 4485);
 
 const DUMMY_HASH = hashPassword(crypto.randomBytes(12).toString('hex'));
 // ---------- helpers ----------
-const json = (res, code, data) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(data)); };
+const json = (res, code, data) => { const out = JSON.stringify(data); res.latRows = Array.isArray(data) ? data.length : 0; res.latBytes = Buffer.byteLength(out); res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(out); };
 const fail = (res, code, msg) => json(res, code, { error: msg });
 async function body(req) {
   const chunks = [];
@@ -292,6 +293,16 @@ async function api(req, res, url) {
 
   // Demo workspace: sample data only. Anything that touches real accounts or real mailbox/CRM connections is blocked.
   if (inDemoWs() && req.method !== 'GET' && ['account', 'users', 'gmail', 'settings'].includes(r0)) return fail(res, 409, 'Not available in the demo workspace – exit the demo first');
+  if (r0 === 'latency') {
+    if (!isAdmin(user)) return fail(res, 403, 'Administrator access required');
+    if (r1 === 'summary' && req.method === 'GET') return json(res, 200, LAT.summary());
+    if (r1 === 'csv' && req.method === 'GET') {
+      const type = url.searchParams.get('type') === 'pages' ? 'pages' : 'calls';
+      res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="latency-${type}-${new Date().toISOString().slice(0, 10)}.csv"`, 'cache-control': 'no-store' });
+      return res.end(LAT.csv(type));
+    }
+    return fail(res, 404, 'Unknown endpoint');
+  }
   if (r0 === 'demo' && r1 === 'workspace') {
     if (!isAdmin(user)) return fail(res, 403, 'Administrator access required');
     if (req.method === 'GET') return json(res, 200, { active: inDemoWs(), hasData: store.demoWorkspaceExists() });
@@ -781,7 +792,7 @@ const server = http.createServer(async (req, res) => {
   SEC.securityHeaders(res);
   try {
     if (url.pathname === '/healthz') { try { fs.accessSync(store.DATA_DIR, fs.constants.W_OK); return json(res, 200, { ok: true, uptimeSec: Math.round((Date.now() - STARTED) / 1000), mode: SEC.IS_PRODUCTION ? 'production' : 'demo' }); } catch { return json(res, 503, { ok: false, error: 'data folder not writable' }); } }
-    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if (url.pathname.startsWith('/api/')) { LAT.track(req, res, url.pathname); return await api(req, res, url); }
     let file = path.join(ROOT, 'public', path.normalize(url.pathname).replace(/^(\.\.[/\\])+/, ''));
     if (!file.startsWith(path.join(ROOT, 'public')) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(ROOT, 'public', 'index.html');
     res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
@@ -869,5 +880,5 @@ server.listen(PORT, () => {
   }
   bootDemo().then(() => (demoOn() ? designDemo.seedDesignDemo().then(() => prodDemo.seedProductionDemo()).then(() => qualDemo.seedQualityDemo()).then(() => invDemo.seedInventoryDemo()).then(() => dispDemo.seedDispatchDemo()).then(() => payDemo.seedPaymentsDemo()) : null)).catch((e) => console.error('demo seed failed', e));
 });
-process.on('SIGINT', () => { saveNow(); process.exit(0); });
-process.on('SIGTERM', () => { saveNow(); process.exit(0); });
+process.on('SIGINT', () => { saveNow(); LAT.shutdown(); process.exit(0); });
+process.on('SIGTERM', () => { saveNow(); LAT.shutdown(); process.exit(0); });

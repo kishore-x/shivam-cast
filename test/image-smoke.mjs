@@ -35,6 +35,8 @@ try {
   must((await call('GET', '/api/design/projects')).json.length >= 1, 'demo has design data (needs the sample PDFs)');
   must((await call('POST', '/api/demo/workspace', { on: false })).json.active === false, 'demo switches off');
   must((await call('GET', '/api/inventory/materials')).json.length === 0, 'real data is untouched (empty)');
+  const lat = await call('GET', '/api/latency/summary'); must(lat.status === 200 && lat.json.overall.count > 0, 'latency tracker records calls (admin report)');
+  must((await call('GET', '/api/latency/csv')).status === 200, 'latency CSV export works');
   console.log('IMAGE SMOKE TEST PASSED');
 } catch (e) { failed = e; console.error('IMAGE SMOKE TEST FAILED: ' + e.message + '\n--- server log ---\n' + log.slice(-1500)); }
 proc.kill(); await new Promise((r) => (proc.exitCode !== null ? r() : proc.once('exit', r))); fs.rmSync(dir, { recursive: true, force: true });

@@ -56,10 +56,18 @@ const I = {
 const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[n] || ''}</svg>`;
 
 // ---------- api ----------
+// Latency tracking: no extra requests. Each call's measured round trip is attached to the NEXT call (x-prev), as are page render times (x-page).
+const LAT = { region: 'unknown', prev: [], pages: [] };
+const latId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 async function api(path, opts = {}) {
-  const res = await fetch('/api/' + path, { method: opts.method || (opts.body ? 'POST' : 'GET'), headers: opts.body ? { 'content-type': 'application/json' } : {}, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const id = latId(), t0 = performance.now();
+  const headers = { ...(opts.body ? { 'content-type': 'application/json' } : {}), 'x-call': id, 'x-region': LAT.region, 'x-sent': String(Date.now()) };
+  if (LAT.prev.length) headers['x-prev'] = LAT.prev.splice(0, 10).join(',');
+  if (LAT.pages.length) headers['x-page'] = LAT.pages.splice(0, 10).join(',');
+  const res = await fetch('/api/' + path, { method: opts.method || (opts.body ? 'POST' : 'GET'), headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
   if (res.status === 401 && path !== 'login') { state.user = null; renderLogin(); throw new Error('Signed out'); }
   const data = await res.json().catch(() => ({}));
+  try { LAT.prev.push(`${id}:${Math.round(performance.now() - t0)}`); if (LAT.prev.length > 20) LAT.prev.shift(); const vid = res.headers.get('x-vercel-id'); if (vid) LAT.region = vid.split('::')[0].slice(0, 16); } catch { /* never affects the call */ }
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
 }
@@ -146,6 +154,7 @@ const NAV_SALES = [
   ['routing', 'Routing Rules', 'shield'],
   ['templates', 'Email Templates', 'cal'],
   ['logs', 'Automation Logs', 'logs'],
+  ['latency', 'Latency', 'dash'],
   ['settings', 'Settings', 'settings'],
   ['users', 'Users & Access', 'people'],
   ['architecture', 'System Architecture', 'arch'],
@@ -171,7 +180,7 @@ const isPayRole = (u) => ['accounts_executive', 'accounts_manager', 'sales_manag
 function renderShell() {
   const u = state.user;
   const role = ROLE_NAME[u.role] || u.role;
-  const navOf = (list) => list.map((n) => (n[0] === '-'
+  const navOf = (list) => list.filter((n) => n[0] !== 'latency' || u.role === 'admin').map((n) => (n[0] === '-'
     ? `<div class="nav-sep"></div><div class="nav-section">${n[1]}</div>`
     : `<a href="#/${n[0]}" data-nav="${n[0]}">${icon(n[2])}<span>${n[1]}</span><span class="badge hidden" data-badge="${n[0]}"></span></a>`)).join('');
   const navHtml = `<div class="mod-switch seven"><a href="#/dashboard" data-mod="sales">Sales</a><a href="#/d-dashboard" data-mod="design">Design</a><a href="#/p-dashboard" data-mod="production">Production</a><a href="#/q-dashboard" data-mod="quality">Quality</a><a href="#/i-dashboard" data-mod="inventory">Inventory</a><a href="#/x-dashboard" data-mod="dispatch">Dispatch</a><a href="#/f-dashboard" data-mod="payments">Payments</a></div><div data-module="sales">${navOf(NAV_SALES)}</div><div data-module="design" class="hidden">${navOf(NAV_DESIGN)}</div><div data-module="production" class="hidden">${navOf(NAV_PROD)}</div><div data-module="quality" class="hidden">${navOf(NAV_QUAL)}</div><div data-module="inventory" class="hidden">${navOf(NAV_INV)}</div><div data-module="dispatch" class="hidden">${navOf(NAV_DISP)}</div><div data-module="payments" class="hidden">${navOf(NAV_PAY)}</div>`;
@@ -281,7 +290,7 @@ async function viewUsers(view) {
 // ---------- router ----------
 const routes = {
   dashboard: viewDashboard, inbox: viewInbox, enquiries: viewEnquiries, assignments: viewAssignments, approvals: viewApprovals,
-  salespersons: viewSalespersons, routing: viewRouting, templates: viewTemplates, logs: viewLogs, settings: viewSettings, users: viewUsers, architecture: viewArchitecture, crm: viewCrm, accounts: viewAccounts, tasks: viewTasks,
+  salespersons: viewSalespersons, routing: viewRouting, templates: viewTemplates, logs: viewLogs, settings: viewSettings, latency: viewLatency, users: viewUsers, architecture: viewArchitecture, crm: viewCrm, accounts: viewAccounts, tasks: viewTasks,
   ...DESIGN.routes,
   ...PROD.routes,
   ...QUAL.routes,
@@ -305,6 +314,7 @@ async function router() {
   $('#crumbs').innerHTML = `<span>${esc(SECTION[key])}</span><span class="sep">/</span>${id ? `<a href="#/${key}">${esc(TITLES[key])}</a><span class="sep">/</span><strong>${esc(decodeURIComponent(id))}</strong>` : `<strong>${esc(TITLES[key])}</strong>`}`;
   const view = $('#view');
   view.scrollTop = 0;
+  const pageT0 = performance.now();
   try {
     if (key === 'enquiries' && id) await viewEnquiryDetail(view, decodeURIComponent(id));
     else if (key === 'crm' && id) await viewLeadDetail(view, decodeURIComponent(id));
@@ -318,8 +328,43 @@ async function router() {
   } catch (e) {
     if (e.message !== 'Signed out') view.innerHTML = `<div class="banner red">${icon('alert')}<div>${esc(e.message)}</div></div>`;
   }
+  try { if (key !== 'latency') { LAT.pages.push(`${key}${id ? '/:id' : ''}:${Math.round(performance.now() - pageT0)}`); if (LAT.pages.length > 20) LAT.pages.shift(); } } catch { /* never affects the page */ }
 }
 window.addEventListener('hashchange', router);
+
+
+// ======================================================================
+// Latency (admin only) – read-only report of the tracker in lib/latency.js
+// ======================================================================
+async function viewLatency(view) {
+  if (state.user.role !== 'admin') { view.innerHTML = `<div class="banner red">${icon('alert')}<div>Administrator access required</div></div>`; return; }
+  const ms = (v) => (v === null || v === undefined ? '–' : `${v} ms`);
+  const draw = async () => {
+    const d = await api('latency/summary');
+    const o = d.overall;
+    const tbl = (head, rows) => `<div class="card"><div class="card-body flush"><div class="table-wrap"><table class="t"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${head.length}" class="muted">No data yet – use the app and come back.</td></tr>`}</tbody></table></div></div></div>`;
+    view.innerHTML = `
+    <div class="page-head"><div><h2>Latency</h2><p>Live view of the last ${d.sampleSize.calls.toLocaleString()} API calls and ${d.sampleSize.pages.toLocaleString()} page renders. Refreshes every 15 s. Admin only.</p></div><span class="spacer"></span>
+      <a class="btn" href="/api/latency/csv?type=calls" download>Download calls CSV</a> <a class="btn" href="/api/latency/csv?type=pages" download>Download pages CSV</a></div>
+    <div class="kpis" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+      <div class="kpi"><div class="k-label">Calls tracked</div><div class="k-val">${o.count.toLocaleString()}</div></div>
+      <div class="kpi"><div class="k-label">Avg total round trip</div><div class="k-val">${ms(o.avgTotal)}</div><div class="k-sub">p95 ${ms(o.p95Total)}</div></div>
+      <div class="kpi"><div class="k-label">Server time (handler)</div><div class="k-val">${ms(o.avgDb)}</div><div class="k-sub">p95 ${ms(o.p95Db)}</div></div>
+      <div class="kpi"><div class="k-label">Network (total − server)</div><div class="k-val">${ms(o.avgNet)}</div></div>
+    </div>
+    <h3 style="margin:18px 0 8px">By region</h3>
+    ${tbl(['Region', 'Calls', 'Avg total', 'p95 total', 'Avg server', 'Avg network'], d.regions.map((r) => `<tr><td class="mono">${esc(r.region)}</td><td>${r.count}</td><td>${ms(r.avgTotal)}</td><td>${ms(r.p95Total)}</td><td>${ms(r.avgDb)}</td><td>${ms(r.avgNet)}</td></tr>`).join(''))}
+    <h3 style="margin:18px 0 8px">Slowest endpoints by total time spent</h3>
+    ${tbl(['Endpoint', 'Calls', 'Avg total', 'p95 total', 'Avg server', 'Avg network', 'Avg rows', 'Avg bytes', 'Time spent'], d.ops.map((r) => `<tr><td class="mono small">${esc(r.op)}</td><td>${r.count}</td><td>${ms(r.avgTotal)}</td><td>${ms(r.p95Total)}</td><td>${ms(r.avgDb)}</td><td>${ms(r.avgNet)}</td><td>${r.avgRows ?? '–'}</td><td>${r.avgBytes.toLocaleString()}</td><td>${ms(r.sumTotal)}</td></tr>`).join(''))}
+    <h3 style="margin:18px 0 8px">Slowest pages (time to render, including its data calls)</h3>
+    ${tbl(['Page', 'Views', 'Avg', 'p95', 'Max'], d.pages.map((r) => `<tr><td class="mono small">${esc(r.path)}</td><td>${r.count}</td><td>${ms(r.avg)}</td><td>${ms(r.p95)}</td><td>${ms(r.max)}</td></tr>`).join(''))}
+    <h3 style="margin:18px 0 8px">Latest calls</h3>
+    ${tbl(['Time', 'Region', 'Endpoint', 'Server', 'Total', 'Network', 'Rows', 'Bytes'], d.latest.map((c) => `<tr><td class="small">${new Date(c.at).toLocaleTimeString()}</td><td class="mono small">${esc(c.region)}</td><td class="mono small">${esc(c.op)}</td><td>${ms(c.dbMs)}</td><td>${ms(c.clientMs)}</td><td>${c.clientMs === null ? '–' : ms(Math.max(0, Math.round((c.clientMs - c.dbMs) * 10) / 10))}</td><td>${c.rows}</td><td>${c.bytes.toLocaleString()}</td></tr>`).join(''))}`;
+  };
+  await draw();
+  clearInterval(state.latTimer);
+  state.latTimer = setInterval(() => { if (location.hash.startsWith('#/latency') && document.body.contains(view)) draw().catch(() => {}); else clearInterval(state.latTimer); }, 15000);
+}
 
 // ======================================================================
 // Dashboard
