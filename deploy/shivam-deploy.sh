@@ -78,7 +78,10 @@ healthy() {
   return 1
 }
 
-if dc build app >"$STATE/build.log" 2>&1 && dc up -d --remove-orphans >>"$STATE/build.log" 2>&1 && healthy; then
+# The freshly built image is smoke-tested BEFORE it replaces the running app (production mode, demo workspace, sample files, static UI).
+smoke() { [ "${SMOKE:-true}" != true ] || docker run --rm -i "$IMAGE:local" node - < "$APP_DIR/test/image-smoke.mjs" >>"$STATE/build.log" 2>&1; }
+
+if dc build app >"$STATE/build.log" 2>&1 && smoke && dc up -d --remove-orphans >>"$STATE/build.log" 2>&1 && healthy; then
   echo "$NEW" > "$STATE/deployed"; echo "$NEW" > "$STATE/seen"; rm -f "$STATE/cooldown"
   docker image prune -f >/dev/null 2>&1
   log "${NEW:0:7}: DEPLOYED OK in $(( $(date +%s) - START ))s"

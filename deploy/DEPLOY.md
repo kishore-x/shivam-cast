@@ -12,7 +12,7 @@ Every push to `main` and every PR also runs `CI` (`npm test`). **The VM only dep
 `/usr/local/bin/shivam-deploy` (copy of `deploy/shivam-deploy.sh`) runs from a systemd timer every ~20 s:
 1. `git fetch`; nothing new -> exit. Only frontend/docs changed -> exit, VM untouched.
 2. Wait for GitHub's `test` check on that commit (fails -> not deployed).
-3. Pre-deploy backup, tag the running image `shivam-cast:rollback`, `git reset --hard <new>`, build, `up -d`.
+3. Pre-deploy backup, tag the running image `shivam-cast:rollback`, `git reset --hard <new>`, build, **smoke-test the new image** (`test/image-smoke.mjs`: production boot, static UI, demo workspace with its sample files - the same script CI runs inside the built image), then `up -d`.
 4. Health check `/healthz` (must be OK and stay OK 5 s). **Not healthy -> automatic rollback** to the previous image + commit, and that commit is never retried. Failure details: `/var/lib/shivam-deploy/last-failure.log`.
 
 No inbound access is opened and no GitHub secret is needed for the backend. Typical cycle: ~20 s poll + ~20-40 s build + health check.

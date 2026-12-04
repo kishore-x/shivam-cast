@@ -6,7 +6,7 @@ Seven modules in one app: Sales/CRM, Design & Costing, Production, Quality, Inve
 
 ## How to Run & Test
 - `npm start` — starts the server on `http://localhost:4485` in demo mode.
-- `npm test` — runs `node --test test/*.test.mjs` (55 tests; each starts its own server and throwaway data folder).
+- `npm test` — runs `node --test test/*.test.mjs` (56 tests; each starts its own server and throwaway data folder).
 
 ## Architecture & Per-Module Pattern
 - Entry point: `server.js`
@@ -19,6 +19,7 @@ Settings -> "Demo workspace" switch (`POST /api/demo/workspace {on, rebuild}`, a
 
 ## CI / auto-deploy (see `deploy/DEPLOY.md`)
 - `.github/workflows/ci.yml`: `npm test` on every push/PR. Frontend: Vercel's GitHub integration (no secrets); `ignoreCommand` in `vercel.json` skips builds unless public/** changed. Until the repo owner grants the Vercel GitHub app access to the repo, deploy the frontend by hand with `vercel deploy --prod`. Backend: `deploy/shivam-deploy.sh` installed on the VM as `/usr/local/bin/shivam-deploy` + systemd timer (20 s poll): deploys only when backend files changed AND the `test` check passed; backup, build, health check, **automatic rollback**. State in `/var/lib/shivam-deploy/`; logs `journalctl -u shivam-deploy`.
+- `test/image-smoke.mjs` tests the BUILT IMAGE (production boot, static UI, demo workspace + sample PDFs). CI runs it inside the freshly built Docker image and the VM deployer runs it on the new image before swapping the container. Lesson: `npm test` runs from the repo and cannot see files missing from the image (the demo workspace once failed live for lack of `samples/`). Anything the app reads at runtime must be COPY'd in the Dockerfile and not excluded by `.dockerignore`.
 - Editing the deploy script/units needs a manual re-install on the VM (command in `deploy/DEPLOY.md`).
 - Owner-only still to do: let the Vercel GitHub app access the repo (then `vercel git connect`), branch protection on main (require PR + `test` check + code owners).
 
