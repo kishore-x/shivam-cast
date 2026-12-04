@@ -8,7 +8,9 @@ backups
 *.log
 proposal
 test
-samples
+samples/real-screenshots
+samples/screenshots-sharp
+samples/make_samples.py
 vercel.json
 CLAUDE.md
 HANDOFF.md

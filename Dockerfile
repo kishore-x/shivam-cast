@@ -13,6 +13,7 @@ COPY server.js ./
 COPY lib ./lib
 COPY public ./public
 COPY scripts ./scripts
+COPY samples ./samples
 RUN mkdir -p /data /backups && chown -R node:node /data /backups /app
 VOLUME ["/data"]
 USER node
